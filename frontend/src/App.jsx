@@ -17,6 +17,7 @@ import Rules from './pages/Rules';
 import ContentBrief from './pages/ContentBrief';
 import Drafts from './pages/Drafts';
 import Editor from './pages/Editor';
+import ContentPlans from './pages/ContentPlans';
 
 const AppContent = () => {
   const [currentPage, setCurrentPage] = useState('home');
@@ -92,6 +93,7 @@ const AppContent = () => {
       {currentPage === 'analytics' && <AnalyticsDashboard />}
       {currentPage === 'web-sources' && <WebSources />}
       {currentPage === 'rules' && <Rules />}
+      {currentPage === 'content-plans' && <ContentPlans />}
       {currentPage === 'briefs' && <ContentBrief />}
       {currentPage === 'drafts' && <Drafts />}
       {currentPage === 'editor' && <Editor />}

@@ -128,3 +128,4 @@ echo "Backend:" && curl -s -o /dev/null -w "HTTP %{http_code}\n" http://localhos
 
 Nếu cả hai đều trả về **HTTP 200**, servers đang hoạt động tốt!
 
+

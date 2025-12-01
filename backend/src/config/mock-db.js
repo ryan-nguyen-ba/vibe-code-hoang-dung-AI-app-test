@@ -7,6 +7,7 @@ const rules = [];
 const contentBriefs = [];
 const drafts = [];
 const contentPlans = [];
+const contentPacks = [];
 let idCounter = 1;
 
 class MockModel {
@@ -365,43 +366,145 @@ const mockDB = {
         });
       }
       
-      // Make results chainable
-      const chainableResults = results.map(cp => ({
-        ...cp,
-        populate: (field) => ({
-          populate: (field2) => ({
-            sort: (sortBy) => ({
-              skip: (n) => ({
-                limit: (n2) => chainableResults.slice(n, n + n2),
-              }),
-            }),
-          }),
-        }),
-      }));
-      
-      return {
-        populate: (field) => ({
-          populate: (field2) => ({
-            sort: (sortBy) => ({
-              skip: (n) => ({
-                limit: (n2) => chainableResults.slice(n, n + n2),
-              }),
-            }),
-          }),
-        }),
+      // Helper to populate a result
+      const populateResult = async (result, fields) => {
+        const populated = { ...result };
+        
+        if (fields.includes('idea')) {
+          const idea = ideas.find(i => i._id === result.idea);
+          if (idea) {
+            populated.idea = {
+              _id: idea._id,
+              title: idea.title,
+              description: idea.description,
+              content: idea.content,
+            };
+          }
+        }
+        
+        if (fields.includes('user')) {
+          const user = users.find(u => u._id === result.user);
+          if (user) {
+            populated.user = {
+              _id: user._id,
+              name: user.name,
+              email: user.email,
+            };
+          }
+        }
+        
+        return populated;
       };
+      
+      // Create chainable query builder
+      let sortOrder = { createdAt: -1 };
+      let skipCount = 0;
+      let limitCount = Infinity;
+      let populateFields = [];
+      
+      const queryBuilder = {
+        populate: (field) => {
+          if (typeof field === 'string') {
+            populateFields.push(field);
+          } else if (typeof field === 'object') {
+            // Handle { path: 'idea', select: 'title description' }
+            const path = field.path || field;
+            populateFields.push(path);
+          }
+          return queryBuilder;
+        },
+        sort: (sortBy) => {
+          sortOrder = sortBy;
+          return queryBuilder;
+        },
+        skip: (n) => {
+          skipCount = n;
+          return queryBuilder;
+        },
+        limit: (n) => {
+          limitCount = n;
+          return queryBuilder;
+        },
+        // Execute the query
+        then: async (resolve) => {
+          // Apply sorting
+          const sorted = [...results].sort((a, b) => {
+            for (const [key, direction] of Object.entries(sortOrder)) {
+              const aVal = a[key];
+              const bVal = b[key];
+              if (aVal < bVal) return direction === 1 ? -1 : 1;
+              if (aVal > bVal) return direction === 1 ? 1 : -1;
+            }
+            return 0;
+          });
+          
+          // Apply pagination
+          const paginated = sorted.slice(skipCount, skipCount + limitCount);
+          
+          // Populate fields
+          const populated = await Promise.all(
+            paginated.map(item => populateResult(item, populateFields.length > 0 ? populateFields : ['idea', 'user']))
+          );
+          
+          return resolve(populated);
+        },
+      };
+      
+      return queryBuilder;
     },
     
     findById: async (id) => {
       const plan = contentPlans.find(cp => cp._id === id);
       if (!plan) return null;
       
-      return {
-        ...plan,
-        populate: (field) => ({
-          populate: (field2) => plan,
-        }),
+      const populateResult = async (result, fields) => {
+        const populated = { ...result };
+        
+        if (fields.includes('idea')) {
+          const idea = ideas.find(i => i._id === result.idea);
+          if (idea) {
+            populated.idea = {
+              _id: idea._id,
+              title: idea.title,
+              description: idea.description,
+              content: idea.content,
+            };
+          }
+        }
+        
+        if (fields.includes('user')) {
+          const user = users.find(u => u._id === result.user);
+          if (user) {
+            populated.user = {
+              _id: user._id,
+              name: user.name,
+              email: user.email,
+            };
+          }
+        }
+        
+        return populated;
       };
+      
+      let populateFields = [];
+      
+      const queryBuilder = {
+        populate: (field) => {
+          if (typeof field === 'string') {
+            populateFields.push(field);
+          } else if (typeof field === 'object') {
+            const path = field.path || field;
+            populateFields.push(path);
+          }
+          return queryBuilder;
+        },
+        then: async (resolve) => {
+          const populated = await populateResult(plan, populateFields.length > 0 ? populateFields : ['idea', 'user']);
+          return resolve(populated);
+        },
+      };
+      
+      return queryBuilder;
     },
     
     findOne: async (query) => {
@@ -450,6 +553,136 @@ const mockDB = {
       if (query.idea) results = results.filter(cp => cp.idea === query.idea.toString());
       if (query.status) results = results.filter(cp => cp.status === query.status);
       return results.length;
+    },
+  },
+
+  ContentPack: {
+    find: async (query = {}) => {
+      let results = [...contentPacks];
+      if (query.brief_id) results = results.filter(cp => cp.brief_id === query.brief_id.toString());
+      if (query.status) results = results.filter(cp => cp.status === query.status);
+      if (query.pack_id) results = results.filter(cp => cp.pack_id === query.pack_id);
+      
+      const populateResult = async (result) => {
+        const populated = { ...result };
+        
+        if (result.brief_id) {
+          const brief = contentBriefs.find(b => b._id === result.brief_id);
+          if (brief) {
+            populated.brief_id = brief;
+          }
+        }
+        
+        return populated;
+      };
+      
+      const queryBuilder = {
+        populate: (field) => queryBuilder,
+        sort: (sortBy) => {
+          results.sort((a, b) => {
+            for (const [key, direction] of Object.entries(sortBy)) {
+              const aVal = a[key];
+              const bVal = b[key];
+              if (aVal < bVal) return direction === 1 ? -1 : 1;
+              if (aVal > bVal) return direction === 1 ? 1 : -1;
+            }
+            return 0;
+          });
+          return queryBuilder;
+        },
+        then: async (resolve) => {
+          const populated = await Promise.all(results.map(item => populateResult(item)));
+          return resolve(populated);
+        },
+      };
+      
+      return queryBuilder;
+    },
+    
+    findById: async (id) => {
+      const pack = contentPacks.find(cp => cp._id === id);
+      return pack ? { ...pack, populate: async () => pack } : null;
+    },
+    
+    findOne: async (query) => {
+      const pack = contentPacks.find(cp => {
+        return Object.keys(query).every(key => cp[key] === query[key]);
+      });
+      
+      if (!pack) return null;
+      
+      // Return pack with save method and populate support
+      const packWithMethods = {
+        ...pack,
+        save: async () => {
+          const index = contentPacks.findIndex(p => p._id === pack._id || p.pack_id === pack.pack_id);
+          if (index > -1) {
+            Object.assign(contentPacks[index], pack, { updatedAt: new Date() });
+          }
+          return pack;
+        },
+        populate: async (field) => {
+          const populated = { ...pack };
+          
+          if (field === 'brief_id' && pack.brief_id) {
+            const brief = contentBriefs.find(b => b._id === pack.brief_id);
+            if (brief) {
+              populated.brief_id = brief;
+            }
+          }
+          
+          return {
+            ...populated,
+            save: async () => {
+              const index = contentPacks.findIndex(p => p._id === pack._id || p.pack_id === pack.pack_id);
+              if (index > -1) {
+                Object.assign(contentPacks[index], populated, { updatedAt: new Date() });
+              }
+              return populated;
+            },
+          };
+        },
+      };
+      
+      return packWithMethods;
+    },
+    
+    create: async (data) => {
+      const pack = {
+        ...data,
+        _id: `pack_${idCounter++}`,
+        pack_id: data.pack_id || `pack_${idCounter++}`,
+        status: data.status || 'draft',
+        draft_content: data.draft_content || '',
+        word_count: data.word_count || 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      contentPacks.push(pack);
+      return {
+        ...pack,
+        save: async () => {
+          const index = contentPacks.findIndex(p => p._id === pack._id);
+          if (index > -1) {
+            contentPacks[index] = { ...pack, updatedAt: new Date() };
+          }
+          return pack;
+        },
+        populate: async () => pack,
+      };
+    },
+    
+    findByIdAndUpdate: async (id, data) => {
+      const pack = contentPacks.find(cp => cp._id === id);
+      if (!pack) return null;
+      Object.assign(pack, data, { updatedAt: new Date() });
+      return { ...pack, populate: async () => pack };
+    },
+    
+    findByIdAndDelete: async (id) => {
+      const index = contentPacks.findIndex(cp => cp._id === id);
+      if (index > -1) return contentPacks.splice(index, 1)[0];
+      return null;
     },
   },
 };

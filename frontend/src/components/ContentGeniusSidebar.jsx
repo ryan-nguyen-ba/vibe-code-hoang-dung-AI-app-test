@@ -22,6 +22,7 @@ const ContentGeniusSidebar = ({ currentPage, onPageChange }) => {
     { name: 'Home', icon: LayoutDashboard, pageId: 'home' },
     { name: 'Idea Generator', icon: Lightbulb, pageId: 'bulk-generator' },
     { name: 'Content Generator', icon: Cpu, pageId: 'ai-generator' },
+    { name: 'Content Plans', icon: FileText, pageId: 'content-plans' },
     { name: 'Web Sources', icon: Globe, pageId: 'web-sources' },
     { name: 'Rules', icon: Settings, pageId: 'rules' },
     { name: 'Content Briefs', icon: FileText, pageId: 'briefs' },

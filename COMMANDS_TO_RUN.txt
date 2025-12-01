@@ -1,0 +1,48 @@
+═══════════════════════════════════════════════════════════════
+  CÁC LỆNH ĐỂ COMMIT VÀ PUSH LÊN GITHUB
+═══════════════════════════════════════════════════════════════
+
+Repository: https://github.com/ryan-nguyen-ba/vibe-code-hoang-dung-AI-app-test
+
+Remote đã được cấu hình sẵn! Chỉ cần chạy các lệnh sau:
+
+1. Di chuyển vào thư mục dự án:
+   cd /Users/baquangnguyen/Cursor/AI_new_test
+
+2. Thêm tất cả files:
+   git add .
+
+3. Commit:
+   git commit -m "Initial commit: AI Content Management Application"
+
+4. Đảm bảo đang ở branch main:
+   git branch -M main
+
+5. Push lên GitHub:
+   git push -u origin main
+
+   ⚠️ Khi push, bạn sẽ được hỏi:
+   - Username: ryan-nguyen-ba
+   - Password: Personal Access Token (KHÔNG phải mật khẩu GitHub)
+   
+   📖 Tạo token tại: https://github.com/settings/tokens
+   (Chọn quyền: repo - full control)
+
+═══════════════════════════════════════════════════════════════
+
+HOẶC chạy script tự động:
+
+chmod +x commit-and-push.sh
+./commit-and-push.sh
+
+═══════════════════════════════════════════════════════════════
+
+Nếu gặp lỗi xcode-select, cài đặt Command Line Tools:
+
+xcode-select --install
+
+Sau đó chạy lại các lệnh trên.
+
+═══════════════════════════════════════════════════════════════
+
+

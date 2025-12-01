@@ -108,3 +108,4 @@ echo -e "${BLUE}📝 Xem logs:${NC}"
 echo -e "   ${YELLOW}tail -f backend.log${NC}"
 echo ""
 
+

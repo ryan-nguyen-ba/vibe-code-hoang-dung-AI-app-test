@@ -150,4 +150,49 @@ export const analyticsAPI = {
   },
 };
 
+// Content Plan API
+export const contentPlanAPI = {
+  // Lấy tất cả kế hoạch với filters
+  getAll: async (params = {}) => {
+    const response = await api.get('/content-plans', { params });
+    return response.data;
+  },
+
+  // Lấy một kế hoạch theo ID
+  getById: async (id) => {
+    const response = await api.get(`/content-plans/${id}`);
+    return response.data;
+  },
+
+  // Lấy kế hoạch theo idea_id
+  getByIdeaId: async (ideaId) => {
+    const response = await api.get(`/content-plans/idea/${ideaId}`);
+    return response.data;
+  },
+
+  // Tạo kế hoạch mới
+  create: async (data) => {
+    const response = await api.post('/content-plans', data);
+    return response.data;
+  },
+
+  // Cập nhật kế hoạch
+  update: async (id, data) => {
+    const response = await api.put(`/content-plans/${id}`, data);
+    return response.data;
+  },
+
+  // Xóa kế hoạch
+  delete: async (id) => {
+    const response = await api.delete(`/content-plans/${id}`);
+    return response.data;
+  },
+
+  // Lấy thống kê
+  getStats: async () => {
+    const response = await api.get('/content-plans/stats');
+    return response.data;
+  },
+};
+
 export default api;

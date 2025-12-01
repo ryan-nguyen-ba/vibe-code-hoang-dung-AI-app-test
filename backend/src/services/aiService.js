@@ -274,6 +274,159 @@ class AIService {
 
     return results;
   }
+
+  /**
+   * Stream content với OpenAI (Server-Sent Events)
+   * @param {string} prompt - Prompt text
+   * @param {Function} onChunk - Callback khi nhận được chunk
+   * @param {string} model - Model name
+   * @param {number} temperature - Temperature
+   */
+  async streamWithOpenAI(prompt, onChunk, model = null, temperature = 0.7) {
+    if (!this.clients.openai) {
+      throw new Error('OpenAI API key not configured');
+    }
+
+    const modelName = model || this.defaultModels.openai;
+    let fullContent = '';
+    let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+
+    try {
+      const stream = await this.clients.openai.chat.completions.create({
+        model: modelName,
+        messages: [{ role: 'user', content: prompt }],
+        temperature: temperature,
+        max_tokens: 4000,
+        stream: true,
+      });
+
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content || '';
+        if (content) {
+          fullContent += content;
+          onChunk(content);
+        }
+        
+        // Collect usage if available
+        if (chunk.usage) {
+          usage = {
+            promptTokens: chunk.usage.prompt_tokens || 0,
+            completionTokens: chunk.usage.completion_tokens || 0,
+            totalTokens: chunk.usage.total_tokens || 0,
+          };
+        }
+      }
+
+      return {
+        provider: 'openai',
+        model: modelName,
+        content: fullContent,
+        usage,
+      };
+    } catch (error) {
+      console.error('OpenAI streaming error:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Stream content với Google Gemini (Server-Sent Events)
+   * @param {string} prompt - Prompt text
+   * @param {Function} onChunk - Callback khi nhận được chunk
+   * @param {string} model - Model name
+   * @param {number} temperature - Temperature
+   */
+  async streamWithGemini(prompt, onChunk, model = null, temperature = 0.7) {
+    if (!this.clients.gemini) {
+      throw new Error('Gemini API key not configured');
+    }
+
+    const modelName = model || this.defaultModels.gemini;
+    let fullContent = '';
+    let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+
+    try {
+      const geminiModel = this.clients.gemini.getGenerativeModel({
+        model: modelName,
+        generationConfig: {
+          temperature: temperature,
+          maxOutputTokens: 4000,
+        },
+      });
+
+      const result = await geminiModel.generateContentStream(prompt);
+
+      for await (const chunk of result.stream) {
+        const chunkText = chunk.text();
+        if (chunkText) {
+          fullContent += chunkText;
+          onChunk(chunkText);
+        }
+      }
+
+      // Get usage from the final response
+      const response = await result.response;
+      usage = {
+        promptTokens: response.usageMetadata?.promptTokenCount || 0,
+        completionTokens: response.usageMetadata?.candidatesTokenCount || 0,
+        totalTokens: response.usageMetadata?.totalTokenCount || 0,
+      };
+
+      return {
+        provider: 'gemini',
+        model: modelName,
+        content: fullContent,
+        usage,
+      };
+    } catch (error) {
+      console.error('Gemini streaming error:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Unified stream method - Tự động chọn provider
+   * @param {Object} options
+   * @param {string} options.prompt - Prompt text
+   * @param {Function} options.onChunk - Callback khi nhận được chunk
+   * @param {string} options.provider - AI provider
+   * @param {string} options.model - Model name
+   * @param {number} options.temperature - Temperature
+   */
+  async stream({ prompt, onChunk, provider = 'gemini', model = null, temperature = 0.7 }) {
+    console.log(`\n🤖 Streaming with ${provider}...`);
+    console.log(`📝 Prompt: ${prompt.substring(0, 100)}...`);
+
+    const startTime = Date.now();
+
+    try {
+      let result;
+
+      switch (provider.toLowerCase()) {
+        case 'openai':
+          result = await this.streamWithOpenAI(prompt, onChunk, model, temperature);
+          break;
+        case 'gemini':
+          result = await this.streamWithGemini(prompt, onChunk, model, temperature);
+          break;
+        default:
+          throw new Error(`Streaming not supported for provider: ${provider}`);
+      }
+
+      const duration = Date.now() - startTime;
+      console.log(`✅ Streamed in ${duration}ms`);
+      console.log(`📊 Tokens used: ${result.usage.totalTokens}`);
+
+      return {
+        ...result,
+        generatedAt: new Date(),
+        duration: duration,
+      };
+    } catch (error) {
+      console.error(`❌ Streaming failed:`, error.message);
+      throw error;
+    }
+  }
 }
 
 // Export singleton instance

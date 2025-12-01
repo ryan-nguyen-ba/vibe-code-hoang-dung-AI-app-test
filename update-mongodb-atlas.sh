@@ -54,3 +54,4 @@ echo -e "${BLUE}📝 File đã được cập nhật: backend/.env${NC}"
 echo -e "${YELLOW}💡 Bạn có thể restart backend để áp dụng thay đổi${NC}"
 echo ""
 
+

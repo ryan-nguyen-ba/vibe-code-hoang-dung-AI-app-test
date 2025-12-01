@@ -64,7 +64,39 @@ contentPlanSchema.virtual('ideaDetails', {
   justOne: true,
 });
 
-const ContentPlan = mongoose.model('ContentPlan', contentPlanSchema);
+// Export model or mock depending on connection
+let ContentPlanModel;
+
+try {
+  ContentPlanModel = mongoose.model('ContentPlan', contentPlanSchema);
+} catch (e) {
+  // Model already defined
+  ContentPlanModel = mongoose.model('ContentPlan');
+}
+
+// Wrap model to use mock DB when needed
+const ContentPlan = new Proxy(ContentPlanModel, {
+  get(target, prop) {
+    // If global mockDB exists and has ContentPlan, use it for query methods
+    if (global.mockDB && global.mockDB.ContentPlan && ['find', 'findById', 'findOne', 'create', 'findByIdAndUpdate', 'countDocuments'].includes(prop)) {
+      return global.mockDB.ContentPlan[prop];
+    }
+    return target[prop];
+  },
+  construct(target, args) {
+    const instance = new target(...args);
+    
+    // Override save method to use mock DB if available
+    if (global.mockDB && global.mockDB.ContentPlan) {
+      instance.save = async function() {
+        const data = this.toObject ? this.toObject() : this;
+        return await global.mockDB.ContentPlan.create(data);
+      };
+    }
+    
+    return instance;
+  }
+});
 
 module.exports = ContentPlan;
 

@@ -13,6 +13,7 @@ const ruleRoutes = require('./routes/ruleRoutes');
 const briefRoutes = require('./routes/briefRoutes');
 const draftRoutes = require('./routes/draftRoutes');
 const contentPlanRoutes = require('./routes/contentPlanRoutes');
+const packRoutes = require('./routes/packRoutes');
 const errorHandler = require('./middleware/errorHandler');
 const { startPublisherJob } = require('./jobs/publisherJob');
 
@@ -94,6 +95,7 @@ app.use('/api/rules', ruleRoutes);
 app.use('/api/briefs', briefRoutes);
 app.use('/api/drafts', draftRoutes);
 app.use('/api/content-plans', contentPlanRoutes);
+app.use('/api/packs', packRoutes);
 
 // Error Handler (phải đặt sau tất cả routes)
 app.use(errorHandler);
