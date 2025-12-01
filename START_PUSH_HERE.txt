@@ -1,0 +1,51 @@
+╔═══════════════════════════════════════════════════╗
+║   🚀 SẴN SÀNG PUSH CODE LÊN GITHUB!              ║
+╚═══════════════════════════════════════════════════╝
+
+📍 Repository:
+   https://github.com/ryan-nguyen-ba/vibe-code-hoang-dung-AI-app-test
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+⚡ CÁCH NHANH NHẤT:
+
+1. Cài Git (nếu chưa có):
+   xcode-select --install
+
+2. Chạy script tự động:
+   ./auto-push-github.sh
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📝 ĐÃ CHUẨN BỊ:
+
+✅ .gitignore - Loại trừ files không cần
+✅ README.md - Tài liệu dự án  
+✅ auto-push-github.sh - Script tự động
+✅ Các file hướng dẫn đầy đủ
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🔐 KHI PUSH, BẠN CẦN:
+
+1. Personal Access Token
+   → https://github.com/settings/tokens
+   → Chọn quyền: repo (full control)
+
+2. Khi được hỏi:
+   Username: Tên GitHub của bạn
+   Password: Dán Personal Access Token
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📖 XEM THÊM:
+
+- README_GITHUB.md - Tóm tắt đầy đủ
+- PUSH_INSTRUCTIONS.md - Hướng dẫn chi tiết
+- GIT_COMMANDS.txt - Copy lệnh từ đây
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ MỌI THỨ ĐÃ SẴN SÀNG!
+   Chỉ cần cài Git và chạy script!
+

@@ -1,0 +1,91 @@
+import React, { useState } from 'react';
+import { CheckCircle, Rss, Bold, Italic, Underline, Heading1, Heading2, Heading3, List, ListOrdered, Quote, Link, Image, Code, Cloud } from 'lucide-react';
+
+const Editor: React.FC = () => {
+  const [content, setContent] = useState('');
+
+  return (
+    <div className="flex flex-col h-full overflow-hidden bg-background-dark">
+      {/* Editor Header */}
+      <header className="flex h-16 items-center justify-between px-6 border-b border-white/10 bg-surface-darker shrink-0">
+        <div className="flex flex-col">
+          <h2 className="text-lg font-bold text-white leading-tight">New Blog Post</h2>
+          <div className="flex items-center gap-1.5">
+            <CheckCircle size={14} className="text-green-500" />
+            <span className="text-xs text-gray-400">Autosaved</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <button className="h-9 px-4 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-bold transition-colors">
+            Save Draft
+          </button>
+          <button className="h-9 px-4 rounded-lg bg-primary hover:bg-primary/90 text-white text-sm font-bold flex items-center gap-2 transition-colors">
+            <Rss size={16} />
+            Publish
+          </button>
+        </div>
+      </header>
+
+      <div className="flex-1 flex flex-col overflow-hidden p-6">
+        <div className="flex flex-col flex-1 bg-surface-darker rounded-xl border border-white/10 overflow-hidden">
+          {/* Toolbar */}
+          <div className="flex items-center gap-1 p-2 border-b border-white/10 overflow-x-auto shrink-0">
+             <ToolButton icon={Bold} />
+             <ToolButton icon={Italic} />
+             <ToolButton icon={Underline} />
+             <div className="w-px h-6 bg-white/10 mx-1" />
+             <ToolButton icon={Heading1} />
+             <ToolButton icon={Heading2} />
+             <ToolButton icon={Heading3} />
+             <div className="w-px h-6 bg-white/10 mx-1" />
+             <ToolButton icon={List} />
+             <ToolButton icon={ListOrdered} />
+             <ToolButton icon={Quote} />
+             <div className="w-px h-6 bg-white/10 mx-1" />
+             <ToolButton icon={Link} />
+             <ToolButton icon={Image} />
+             <ToolButton icon={Code} />
+          </div>
+
+          <div className="flex flex-1 overflow-hidden">
+             {/* Text Area */}
+             <textarea 
+               className="flex-1 h-full bg-transparent p-6 resize-none focus:outline-none text-gray-200 font-mono text-base leading-relaxed overflow-y-auto"
+               placeholder="Start writing your content here using Markdown..."
+               value={content}
+               onChange={(e) => setContent(e.target.value)}
+             />
+             
+             {/* Preview Pane (Hidden on mobile) */}
+             <div className="hidden md:flex flex-1 flex-col border-l border-white/10 bg-background-dark/50">
+                <div className="flex-1 p-6 overflow-y-auto prose prose-invert prose-sm max-w-none">
+                  {content ? (
+                    <div className="whitespace-pre-wrap">{content}</div> 
+                  ) : (
+                    <p className="text-gray-500 italic">Your real-time preview will appear here as you type.</p>
+                  )}
+                </div>
+             </div>
+          </div>
+          
+          {/* Status Bar */}
+          <div className="h-9 border-t border-white/10 flex items-center justify-between px-4 text-xs text-gray-500 bg-surface-darker shrink-0">
+             <div className="flex items-center gap-2">
+               <Cloud size={14} className="text-green-500" />
+               <span>Changes saved</span>
+             </div>
+             <span>Word Count: {content.split(/\s+/).filter(w => w.length > 0).length}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const ToolButton: React.FC<{icon: React.ElementType}> = ({ icon: Icon }) => (
+  <button className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-md transition-colors">
+    <Icon size={18} />
+  </button>
+);
+
+export default Editor;
