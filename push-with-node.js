@@ -122,12 +122,21 @@ async function main() {
     // Push
     console.log('🚀 Push lên GitHub...');
     
+    // Đảm bảo branch tồn tại
+    let currentBranch = await git.currentBranch({ fs, dir: DIR, fullname: false });
+    if (!currentBranch) {
+      // Nếu chưa có branch, dùng master
+      currentBranch = 'master';
+      await git.branch({ fs, dir: DIR, ref: currentBranch });
+    }
+    
     const pushResult = await git.push({
       fs,
       http,
       dir: DIR,
       remote: 'origin',
-      ref: 'main',
+      ref: currentBranch,
+      remoteRef: 'refs/heads/main',
       force: true,
       onAuth: () => ({
         username: TOKEN,
