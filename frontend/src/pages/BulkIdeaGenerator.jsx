@@ -1,15 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { FiZap, FiPlus } from 'react-icons/fi';
 import { Loader2 } from 'lucide-react';
-import axios from 'axios';
 import { useIdeas } from '../context/IdeaContext';
 import { useDarkMode } from '../context/DarkModeContext';
 import IdeaForm from '../components/IdeaForm';
+import IdeaTable from '../components/IdeaTable';
 import Toast from '../components/Toast';
 import ErrorMessage from '../components/ErrorMessage';
 import SuccessMessage from '../components/SuccessMessage';
+import { ideaAPI } from '../services/api';
 
-const BulkIdeaGenerator = () => {
+const BulkIdeaGenerator = ({ handleOpenForm: propHandleOpenForm, onNavigate }) => {
   const [persona, setPersona] = useState('');
   const [industry, setIndustry] = useState('');
   const [count, setCount] = useState(10);
@@ -21,21 +22,36 @@ const BulkIdeaGenerator = () => {
   const [showForm, setShowForm] = useState(false);
   const [editingIdea, setEditingIdea] = useState(null);
   const [toast, setToast] = useState(null);
-  const { createIdea, updateIdea } = useIdeas();
+  const { ideas, createIdea, updateIdea, deleteIdea, fetchIdeas, loading: ideasLoading } = useIdeas();
   const { isDark } = useDarkMode();
 
-  const API_BASE = 'http://localhost:5001/api';
-
-  // Fetch suggestions on mount
+  // Fetch suggestions and ideas on mount
   useEffect(() => {
     fetchSuggestions();
+    if (fetchIdeas) {
+      fetchIdeas();
+    }
   }, []);
+
+  // Refresh ideas after generating
+  useEffect(() => {
+    if (generatedIdeas.length > 0 && fetchIdeas) {
+      // Small delay to ensure backend has saved the ideas
+      setTimeout(() => {
+        fetchIdeas();
+      }, 1000);
+    }
+  }, [generatedIdeas.length]);
 
   const fetchSuggestions = async () => {
     try {
-      const response = await axios.get(`${API_BASE}/ideas/generator/suggestions`);
-      if (response.data.success) {
-        setSuggestions(response.data.data);
+      // Dùng API chung với baseURL VITE_API_URL
+      const response = await ideaAPI.getAll({
+        limit: 0,
+        includeSuggestions: true,
+      });
+      if (response.success && response.data?.suggestions) {
+        setSuggestions(response.data.suggestions);
       }
     } catch (err) {
       console.error('Error fetching suggestions:', err);
@@ -54,31 +70,37 @@ const BulkIdeaGenerator = () => {
     setGeneratedIdeas([]);
 
     try {
-      const response = await axios.post(`${API_BASE}/ideas/generator/generate-and-save`, {
+      // Sử dụng ideaAPI.generateAndSaveBulk với baseURL chung
+      const response = await ideaAPI.generateAndSaveBulk({
         persona: persona.trim(),
         industry: industry.trim(),
-        count: count,
+        count,
         provider: 'gemini',
       });
 
-      if (response.data.success) {
-        setGeneratedIdeas(response.data.data);
+      if (response.success) {
+        setGeneratedIdeas(response.data);
         
         // Check if count matches
-        const actualCount = response.data.count;
-        const requestedCount = response.data.requestedCount || count;
+        const actualCount = response.count;
+        const requestedCount = response.requestedCount || count;
         
         if (actualCount === requestedCount) {
           setSuccess(`✅ Đã tạo thành công ${actualCount} ý tưởng chuyên nghiệp!`);
         } else {
-          setSuccess(`✅ Đã tạo ${actualCount}/${requestedCount} ý tưởng (${response.data.metadata?.attempts || 1} lần thử)`);
+          setSuccess(`✅ Đã tạo ${actualCount}/${requestedCount} ý tưởng (${response.metadata?.attempts || 1} lần thử)`);
         }
-        
+
+        // Refresh lại danh sách idea global để Trang chủ thấy ngay
+        if (typeof fetchIdeas === 'function') {
+          fetchIdeas();
+        }
+
         // Clear form
         setPersona('');
         setIndustry('');
       } else {
-        setError(response.data.message || 'Không thể tạo ý tưởng');
+        setError(response.message || 'Không thể tạo ý tưởng');
       }
     } catch (err) {
       console.error('Generate error:', err);
@@ -112,8 +134,75 @@ const BulkIdeaGenerator = () => {
         setToast({ message: 'Tạo ý tưởng mới thành công! 🚀', type: 'success' });
       }
       handleCloseForm();
+      if (fetchIdeas) {
+        fetchIdeas();
+      }
     } catch (error) {
       setToast({ message: error.message || 'Có lỗi xảy ra', type: 'error' });
+    }
+  };
+
+  const handleEdit = (idea) => {
+    setEditingIdea(idea);
+    setShowForm(true);
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Bạn có chắc chắn muốn xóa ý tưởng này?')) return;
+    try {
+      await deleteIdea(id);
+      setToast({ message: 'Xóa ý tưởng thành công!', type: 'success' });
+      if (fetchIdeas) {
+        fetchIdeas();
+      }
+    } catch (error) {
+      setToast({ message: error.message || 'Không thể xóa ý tưởng', type: 'error' });
+    }
+  };
+
+  const handleConvertToBrief = async (idea) => {
+    try {
+      const response = await ideaAPI.convertToBrief(idea._id);
+      if (response.success) {
+        if (typeof window !== 'undefined') {
+          const briefId = response.data._id || response.data.brief_id || response.data.id;
+          if (briefId) {
+            sessionStorage.setItem('selectedBriefId', briefId);
+          }
+        }
+        setToast({ message: 'Đã chuyển đổi ý tưởng thành brief!', type: 'success' });
+        if (fetchIdeas) {
+          fetchIdeas();
+        }
+      }
+    } catch (error) {
+      setToast({ message: error.message || 'Không thể chuyển đổi ý tưởng', type: 'error' });
+    }
+  };
+
+  const handleLinkToBrief = (idea) => {
+    try {
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('selectedIdeaForBrief', JSON.stringify({
+          _id: idea._id,
+          title: idea.title,
+          description: idea.description,
+          content: idea.content,
+          persona: idea.persona,
+          industry: idea.industry,
+          tags: idea.tags || [],
+        }));
+      }
+      setToast({ message: 'Đã liên kết ý tưởng với Brief. Chuyển đến trang Briefs...', type: 'success' });
+      // Navigate to briefs page
+      if (onNavigate) {
+        onNavigate('briefs');
+      } else if (propHandleOpenForm && typeof propHandleOpenForm === 'function') {
+        // Fallback
+        propHandleOpenForm('briefs');
+      }
+    } catch (error) {
+      setToast({ message: error.message || 'Không thể liên kết ý tưởng', type: 'error' });
     }
   };
 
@@ -447,6 +536,43 @@ const BulkIdeaGenerator = () => {
             <strong>💡 Mẹo:</strong> Cung cấp thông tin chi tiết về persona và ngành nghề 
             để nhận được ý tưởng chất lượng cao và phù hợp hơn.
           </p>
+        </div>
+
+        {/* All Saved Ideas Table */}
+        <div className={`mt-8 rounded-xl shadow-lg overflow-hidden ${
+          isDark ? 'bg-gray-800 border border-gray-700' : 'bg-white'
+        }`}>
+          <div className={`px-6 py-4 border-b ${
+            isDark ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-gray-50'
+          }`}>
+            <h2 className={`text-xl font-bold flex items-center gap-2 ${
+              isDark ? 'text-gray-100' : 'text-gray-900'
+            }`}>
+              📋 Tất cả ý tưởng đã lưu ({ideas?.length || 0})
+            </h2>
+            <p className={`text-sm mt-1 ${
+              isDark ? 'text-gray-400' : 'text-gray-600'
+            }`}>
+              Danh sách tất cả các ý tưởng đã được tạo và lưu trong hệ thống
+            </p>
+          </div>
+          
+          {ideasLoading ? (
+            <div className="text-center py-12">
+              <Loader2 className="w-8 h-8 animate-spin mx-auto mb-4 text-blue-500" />
+              <p className={isDark ? 'text-gray-400' : 'text-gray-600'}>Đang tải...</p>
+            </div>
+          ) : (
+            <div className="p-6">
+              <IdeaTable
+                ideas={ideas || []}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+                onConvertToBrief={handleConvertToBrief}
+                onLinkToBrief={handleLinkToBrief}
+              />
+            </div>
+          )}
         </div>
       </div>
 

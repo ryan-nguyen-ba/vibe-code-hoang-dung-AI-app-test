@@ -8,7 +8,22 @@ const contentBriefs = [];
 const drafts = [];
 const contentPlans = [];
 const contentPacks = [];
+const documents = [];
+const derivativeVersions = [];
+const derivatives = [];
+const publishEvents = [];
+const derivativeTemplates = [];
+const contents = [];
 let idCounter = 1;
+
+// Helper function to calculate word count and reading time
+const calculateContentMetrics = (body) => {
+  const words = (body || '').trim().split(/\s+/).filter(w => w.length > 0);
+  return {
+    word_count: words.length,
+    reading_time_minutes: Math.ceil(words.length / 200), // 200 WPM
+  };
+};
 
 class MockModel {
   constructor(data) {
@@ -40,8 +55,54 @@ const mockDB = {
   
   Idea: {
     find: async (query = {}) => ideas.filter(i => {
-      if (query.user && i.user !== query.user.toString()) return false;
+      // Filter by user
+      if (query.user && i.user !== query.user.toString() && String(i.user) !== String(query.user)) return false;
+      
+      // Filter by status (support both old and new values during migration)
       if (query.status && i.status !== query.status) return false;
+      
+      // Filter by priority
+      if (query.priority && i.priority !== query.priority) return false;
+      
+      // Filter by tags (if query.tags is an object with $in)
+      if (query.tags && query.tags.$in) {
+        const tagArray = Array.isArray(query.tags.$in) ? query.tags.$in : [query.tags.$in];
+        const hasMatchingTag = tagArray.some(tag => Array.isArray(i.tags) && i.tags.includes(tag));
+        if (!hasMatchingTag) return false;
+      }
+      
+      // Filter by persona
+      if (query.persona && query.persona.$regex) {
+        const regex = new RegExp(query.persona.$regex, query.persona.$options || 'i');
+        if (!regex.test(i.persona || '')) return false;
+      }
+      
+      // Filter by industry
+      if (query.industry && query.industry.$regex) {
+        const regex = new RegExp(query.industry.$regex, query.industry.$options || 'i');
+        if (!regex.test(i.industry || '')) return false;
+      }
+      
+      // Filter by search (if query.$or exists)
+      if (query.$or && Array.isArray(query.$or)) {
+        const searchMatches = query.$or.some(condition => {
+          if (condition.title && condition.title.$regex) {
+            const regex = new RegExp(condition.title.$regex, condition.title.$options || 'i');
+            return regex.test(i.title || '');
+          }
+          if (condition.description && condition.description.$regex) {
+            const regex = new RegExp(condition.description.$regex, condition.description.$options || 'i');
+            return regex.test(i.description || '');
+          }
+          if (condition.content && condition.content.$regex) {
+            const regex = new RegExp(condition.content.$regex, condition.content.$options || 'i');
+            return regex.test(i.content || '');
+          }
+          return false;
+        });
+        if (!searchMatches) return false;
+      }
+      
       return true;
     }),
     
@@ -52,7 +113,14 @@ const mockDB = {
     }),
     
     create: async (data) => {
-      const idea = { ...data, _id: `mock_${idCounter++}`, createdAt: new Date(), updatedAt: new Date() };
+      const idea = { 
+        ...data, 
+        _id: `mock_${idCounter++}`, 
+        createdAt: new Date(), 
+        updatedAt: new Date(),
+        persona: data.persona || '',
+        industry: data.industry || '',
+      };
       ideas.push(idea);
       return { ...idea, populate: async () => idea };
     },
@@ -117,12 +185,16 @@ const mockDB = {
   },
   
   ScheduledPost: {
-    find: async (query = {}) => {
+    find: (query = {}) => {
       let results = [...scheduledPosts];
       
-      // Filter by status
+      // Filter by status (support $in operator)
       if (query.status) {
-        results = results.filter(s => s.status === query.status);
+        if (query.status.$in) {
+          results = results.filter(s => query.status.$in.includes(s.status));
+        } else {
+          results = results.filter(s => s.status === query.status);
+        }
       }
       
       // Filter by scheduledFor range
@@ -135,16 +207,31 @@ const mockDB = {
         }
       }
       
-      // Make results chainable but still iterable
-      results.populate = () => ({
-        populate: () => ({
-          sort: (sortBy) => ({
-            limit: (n) => results.slice(0, n),
-          }),
-        }),
-      });
+      // Create chainable object that mimics Mongoose
+      const chainable = {
+        _results: results,
+        populate: function() { return this; },
+        sort: function(sortBy) { 
+          if (sortBy === 'scheduledFor' || sortBy === '-scheduledFor') {
+            const desc = sortBy.startsWith('-');
+            this._results.sort((a, b) => {
+              const dateA = new Date(a.scheduledFor);
+              const dateB = new Date(b.scheduledFor);
+              return desc ? dateB - dateA : dateA - dateB;
+            });
+          }
+          return this; 
+        },
+        limit: function(n) { 
+          return Promise.resolve(this._results.slice(0, n)); 
+        },
+        then: function(resolve) { 
+          return resolve(this._results); 
+        },
+        catch: function(reject) { return this; }
+      };
       
-      return results;
+      return chainable;
     },
     
     findById: async (id) => {
@@ -345,7 +432,7 @@ const mockDB = {
   },
 
   ContentPlan: {
-    find: async (query = {}) => {
+    find: (query = {}) => {
       let results = [...contentPlans];
       if (query.user) results = results.filter(cp => cp.user === query.user.toString());
       if (query.idea) results = results.filter(cp => cp.idea === query.idea.toString());
@@ -405,7 +492,9 @@ const mockDB = {
       const queryBuilder = {
         populate: (field) => {
           if (typeof field === 'string') {
-            populateFields.push(field);
+            // Extract field name if format is 'field' or 'field select'
+            const fieldName = field.split(' ')[0];
+            populateFields.push(fieldName);
           } else if (typeof field === 'object') {
             // Handle { path: 'idea', select: 'title description' }
             const path = field.path || field;
@@ -525,11 +614,49 @@ const mockDB = {
       };
       contentPlans.push(plan);
       
+      // Helper to populate fields
+      const populateFields = async (plan, fields) => {
+        const populated = { ...plan };
+        
+        if (fields.includes('idea') || fields.includes('idea')) {
+          const idea = ideas.find(i => i._id === plan.idea);
+          if (idea) {
+            populated.idea = {
+              _id: idea._id,
+              title: idea.title,
+              description: idea.description,
+              content: idea.content,
+            };
+          }
+        }
+        
+        if (fields.includes('user') || fields.includes('user')) {
+          const user = users.find(u => u._id === plan.user);
+          if (user) {
+            populated.user = {
+              _id: user._id,
+              name: user.name,
+              email: user.email,
+            };
+          }
+        }
+        
+        return populated;
+      };
+      
       return {
         ...plan,
-        populate: async (field) => ({
-          populate: async (field2) => plan,
-        }),
+        populate: async (field) => {
+          const fieldName = typeof field === 'string' ? field.split(' ')[0] : field;
+          const populated = await populateFields(plan, [fieldName]);
+          return {
+            populate: async (field2) => {
+              const field2Name = typeof field2 === 'string' ? field2.split(' ')[0] : field2;
+              return await populateFields(populated, [fieldName, field2Name]);
+            },
+            ...populated,
+          };
+        },
       };
     },
     
@@ -553,6 +680,15 @@ const mockDB = {
       if (query.idea) results = results.filter(cp => cp.idea === query.idea.toString());
       if (query.status) results = results.filter(cp => cp.status === query.status);
       return results.length;
+    },
+    
+    findByIdAndDelete: async (id) => {
+      const index = contentPlans.findIndex(cp => cp._id === id);
+      if (index > -1) {
+        const deleted = contentPlans.splice(index, 1)[0];
+        return deleted;
+      }
+      return null;
     },
   },
 
@@ -683,6 +819,508 @@ const mockDB = {
       const index = contentPacks.findIndex(cp => cp._id === id);
       if (index > -1) return contentPacks.splice(index, 1)[0];
       return null;
+    },
+  },
+
+  Document: {
+    find: async (query = {}) => {
+      let results = [...documents];
+      
+      // Filter by user
+      if (query.user) {
+        results = results.filter(doc => String(doc.user) === String(query.user));
+      }
+      
+      // Filter by author
+      if (query.author) {
+        if (query.author instanceof RegExp) {
+          results = results.filter(doc => query.author.test(doc.author || ''));
+        } else {
+          results = results.filter(doc => doc.author === query.author);
+        }
+      }
+      
+      // Filter by tags
+      if (query.tags && query.tags.$in) {
+        const tagArray = Array.isArray(query.tags.$in) ? query.tags.$in : [query.tags.$in];
+        results = results.filter(doc => {
+          const docTags = doc.tags || [];
+          return tagArray.some(tag => docTags.includes(tag));
+        });
+      }
+      
+      // Filter by status
+      if (query.status) {
+        results = results.filter(doc => doc.status === query.status);
+      }
+      
+      // Search in title/content
+      if (query.$or && Array.isArray(query.$or)) {
+        results = results.filter(doc => {
+          return query.$or.some(condition => {
+            if (condition.title && condition.title.$regex) {
+              const regex = new RegExp(condition.title.$regex, condition.title.$options || 'i');
+              return regex.test(doc.title || '');
+            }
+            if (condition.content && condition.content.$regex) {
+              const regex = new RegExp(condition.content.$regex, condition.content.$options || 'i');
+              return regex.test(doc.content || '');
+            }
+            return false;
+          });
+        });
+      }
+      
+      return results;
+    },
+    
+    findById: async (id) => {
+      return documents.find(doc => doc._id === id || doc.id === id);
+    },
+    
+    findOne: async (query) => {
+      return documents.find(doc => {
+        return Object.keys(query).every(key => {
+          if (key === 'user') {
+            return String(doc[key]) === String(query[key]);
+          }
+          return doc[key] === query[key];
+        });
+      });
+    },
+    
+    create: async (data) => {
+      const doc = {
+        ...data,
+        _id: `doc_${idCounter++}`,
+        chunks: data.chunks || [],
+        tags: data.tags || [],
+        status: data.status || 'draft',
+        version: data.version || 1,
+        published: data.published || false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      documents.push(doc);
+      return doc;
+    },
+    
+    findByIdAndUpdate: async (id, data, options) => {
+      const doc = documents.find(d => d._id === id || d.id === id);
+      if (!doc) return null;
+      
+      Object.assign(doc, data, { updatedAt: new Date() });
+      return doc;
+    },
+    
+    findByIdAndDelete: async (id) => {
+      const index = documents.findIndex(d => d._id === id || d.id === id);
+      if (index > -1) {
+        return documents.splice(index, 1)[0];
+      }
+      return null;
+    },
+    
+    countDocuments: async (query = {}) => {
+      const results = await mockDB.Document.find(query);
+      return results.length;
+    },
+  },
+
+  DerivativeVersion: {
+    find: async (query = {}) => {
+      let results = [...derivativeVersions];
+      
+      // Filter by user
+      if (query.user) {
+        results = results.filter(v => String(v.user) === String(query.user));
+      }
+      
+      // Filter by brief_id
+      if (query.brief_id !== undefined) {
+        if (query.brief_id === null) {
+          results = results.filter(v => !v.brief_id);
+        } else {
+          results = results.filter(v => String(v.brief_id) === String(query.brief_id));
+        }
+      }
+      
+      // Filter by pack_id
+      if (query.pack_id !== undefined) {
+        if (query.pack_id === null) {
+          results = results.filter(v => !v.pack_id);
+        } else {
+          results = results.filter(v => String(v.pack_id) === String(query.pack_id));
+        }
+      }
+      
+      return results;
+    },
+    
+    findById: async (id) => {
+      return derivativeVersions.find(v => v._id === id || v.id === id);
+    },
+    
+    findOne: async (query) => {
+      return derivativeVersions.find(v => {
+        return Object.keys(query).every(key => {
+          if (key === 'user' || key === 'brief_id' || key === 'pack_id') {
+            return String(v[key]) === String(query[key]);
+          }
+          return v[key] === query[key];
+        });
+      });
+    },
+    
+    create: async (data) => {
+      const version = {
+        ...data,
+        _id: `version_${idCounter++}`,
+        version_number: data.version_number || 1,
+        derivatives: data.derivatives || {},
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      derivativeVersions.push(version);
+      return version;
+    },
+    
+    findByIdAndUpdate: async (id, data, options) => {
+      const version = derivativeVersions.find(v => v._id === id || v.id === id);
+      if (!version) return null;
+      
+      Object.assign(version, data, { updatedAt: new Date() });
+      return version;
+    },
+    
+    findByIdAndDelete: async (id) => {
+      const index = derivativeVersions.findIndex(v => v._id === id || v.id === id);
+      if (index > -1) {
+        return derivativeVersions.splice(index, 1)[0];
+      }
+      return null;
+    },
+    
+    countDocuments: async (query = {}) => {
+      const results = await mockDB.DerivativeVersion.find(query);
+      return results.length;
+    },
+  },
+
+  // New Derivative model (per spec)
+  Derivative: {
+    find: async (query = {}) => {
+      let results = [...derivatives];
+      
+      // Filter by pack_id
+      if (query.pack_id) {
+        results = results.filter(d => String(d.pack_id) === String(query.pack_id));
+      }
+      
+      // Filter by platform
+      if (query.platform) {
+        results = results.filter(d => d.platform === query.platform);
+      }
+      
+      return results;
+    },
+    
+    findById: async (id) => {
+      return derivatives.find(d => d._id === id || d.id === id);
+    },
+    
+    findOne: async (query) => {
+      return derivatives.find(d => {
+        return Object.keys(query).every(key => {
+          if (key === 'pack_id') {
+            return String(d[key]) === String(query[key]);
+          }
+          return d[key] === query[key];
+        });
+      });
+    },
+    
+    create: async (data) => {
+      // Calculate char/word count if content provided
+      let charCount = 0;
+      let wordCount = 0;
+      if (data.content) {
+        const text = Array.isArray(data.content) ? data.content.join(' ') : String(data.content);
+        charCount = text.length;
+        wordCount = text.trim().split(/\s+/).filter(w => w.length > 0).length;
+      }
+      
+      const derivative = {
+        ...data,
+        _id: `derivative_${idCounter++}`,
+        version: data.version || 1,
+        char_count: charCount,
+        word_count: wordCount,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      derivatives.push(derivative);
+      return derivative;
+    },
+    
+    findByIdAndUpdate: async (id, data, options) => {
+      const derivative = derivatives.find(d => d._id === id || d.id === id);
+      if (!derivative) return null;
+      
+      Object.assign(derivative, data, { updatedAt: new Date() });
+      return derivative;
+    },
+    
+    findByIdAndDelete: async (id) => {
+      const index = derivatives.findIndex(d => d._id === id || d.id === id);
+      if (index > -1) {
+        return derivatives.splice(index, 1)[0];
+      }
+      return null;
+    },
+    
+    countDocuments: async (query = {}) => {
+      const results = await mockDB.Derivative.find(query);
+      return results.length;
+    },
+  },
+
+  DerivativeTemplate: {
+    find: async (query = {}) => {
+      let results = [...derivativeTemplates];
+      if (query.user) results = results.filter(t => t.user === query.user.toString());
+      if (query.platform) results = results.filter(t => t.platform === query.platform);
+      if (query.is_default !== undefined) results = results.filter(t => t.is_default === query.is_default);
+      if (query.is_active !== undefined) results = results.filter(t => t.is_active === query.is_active);
+      if (query._id && query._id.$in) {
+        results = results.filter(t => query._id.$in.includes(t._id));
+      }
+      return results;
+    },
+    findById: async (id) => {
+      return derivativeTemplates.find(t => t._id === id) || null;
+    },
+    findOne: async (query) => {
+      return derivativeTemplates.find(t => {
+        if (query._id) return t._id === query._id;
+        if (query.user && query.platform) {
+          return t.user === query.user.toString() && t.platform === query.platform;
+        }
+        return Object.keys(query).every(key => t[key] === query[key]);
+      }) || null;
+    },
+    create: async (data) => {
+      const template = {
+        ...data,
+        _id: `template_${idCounter++}`,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        usage_count: data.usage_count || 0,
+      };
+      derivativeTemplates.push(template);
+      return template;
+    },
+    findByIdAndUpdate: async (id, data) => {
+      const index = derivativeTemplates.findIndex(t => t._id === id);
+      if (index > -1) {
+        derivativeTemplates[index] = { ...derivativeTemplates[index], ...data, updatedAt: new Date() };
+        return derivativeTemplates[index];
+      }
+      return null;
+    },
+    findByIdAndDelete: async (id) => {
+      const index = derivativeTemplates.findIndex(t => t._id === id);
+      if (index > -1) return derivativeTemplates.splice(index, 1)[0];
+      return null;
+    },
+  },
+
+  PublishEvent: {
+    find: async (query = {}) => {
+      let results = [...publishEvents];
+      
+      // Filter by user
+      if (query.user) {
+        results = results.filter(e => String(e.user) === String(query.user));
+      }
+      
+      // Filter by platform
+      if (query.platform) {
+        results = results.filter(e => e.platform === query.platform);
+      }
+      
+      // Filter by event_type
+      if (query.event_type) {
+        results = results.filter(e => e.event_type === query.event_type);
+      }
+      
+      // Filter by status
+      if (query.status) {
+        results = results.filter(e => e.status === query.status);
+      }
+      
+      return results;
+    },
+    
+    findById: async (id) => {
+      return publishEvents.find(e => e._id === id || e.id === id);
+    },
+    
+    findOne: async (query) => {
+      return publishEvents.find(e => {
+        return Object.keys(query).every(key => {
+          if (key === 'user') {
+            return String(e[key]) === String(query[key]);
+          }
+          return e[key] === query[key];
+        });
+      });
+    },
+    
+    create: async (data) => {
+      const event = {
+        ...data,
+        _id: `event_${idCounter++}`,
+        event_type: data.event_type || 'derivative.published',
+        status: data.status || 'success',
+        metadata: data.metadata || {},
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      publishEvents.push(event);
+      return event;
+    },
+    
+    findByIdAndUpdate: async (id, data, options) => {
+      const event = publishEvents.find(e => e._id === id || e.id === id);
+      if (!event) return null;
+      
+      Object.assign(event, data, { updatedAt: new Date() });
+      return event;
+    },
+    
+    findByIdAndDelete: async (id) => {
+      const index = publishEvents.findIndex(e => e._id === id || e.id === id);
+      if (index > -1) {
+        return publishEvents.splice(index, 1)[0];
+      }
+      return null;
+    },
+    
+    countDocuments: async (query = {}) => {
+      const results = await mockDB.PublishEvent.find(query);
+      return results.length;
+    },
+  },
+
+  Content: {
+    find: (query = {}) => {
+      let results = contents.filter(c => {
+        if (query.user && c.user !== query.user.toString() && String(c.user) !== String(query.user)) return false;
+        if (query.status && c.status !== query.status) return false;
+        if (query.industry && c.industry !== query.industry) return false;
+        if (query.persona && c.persona !== query.persona) return false;
+        if (query.$or && Array.isArray(query.$or)) {
+          const searchMatches = query.$or.some(condition => {
+            if (condition.title && condition.title.$regex) {
+              const regex = new RegExp(condition.title.$regex, condition.title.$options || 'i');
+              return regex.test(c.title || '');
+            }
+            if (condition.body && condition.body.$regex) {
+              const regex = new RegExp(condition.body.$regex, condition.body.$options || 'i');
+              return regex.test(c.body || '');
+            }
+            return false;
+          });
+          if (!searchMatches) return false;
+        }
+        return true;
+      });
+      
+      // Create chainable object that mimics Mongoose
+      const chainable = {
+        _results: results,
+        populate: function() { return this; },
+        sort: function(sortBy) { 
+          if (sortBy && sortBy.createdAt) {
+            const desc = sortBy.createdAt === -1;
+            this._results.sort((a, b) => {
+              const dateA = new Date(a.createdAt);
+              const dateB = new Date(b.createdAt);
+              return desc ? dateB - dateA : dateA - dateB;
+            });
+          }
+          return this; 
+        },
+        limit: function(n) { 
+          this._limit = n;
+          return this;
+        },
+        skip: function(n) {
+          this._skip = n;
+          return this;
+        },
+        then: function(resolve) { 
+          let res = this._results;
+          if (this._skip) res = res.slice(this._skip);
+          if (this._limit) res = res.slice(0, this._limit);
+          return resolve(res); 
+        },
+        catch: function(reject) { return this; }
+      };
+      
+      return chainable;
+    },
+    
+    findById: async (id) => contents.find(c => c._id === id),
+    
+    findOne: async (query) => contents.find(c => {
+      if (query._id && c._id !== query._id) return false;
+      if (query.user && String(c.user) !== String(query.user)) return false;
+      if (query.pack_id && String(c.pack_id) !== String(query.pack_id)) return false;
+      return true;
+    }),
+    
+    create: async (data) => {
+      // Auto-calculate word count if not provided
+      if (data.body && !data.word_count) {
+        const words = data.body.trim().split(/\s+/).filter(w => w.length > 0);
+        data.word_count = words.length;
+        data.reading_time_minutes = Math.ceil(words.length / 200);
+      }
+      
+      const content = { 
+        ...data, 
+        _id: `mock_${idCounter++}`, 
+        createdAt: new Date(), 
+        updatedAt: new Date() 
+      };
+      contents.push(content);
+      return { 
+        ...content, 
+        populate: async () => content,
+        save: async () => content 
+      };
+    },
+    
+    findByIdAndUpdate: async (id, update, options = {}) => {
+      const index = contents.findIndex(c => c._id === id);
+      if (index === -1) return null;
+      
+      contents[index] = { ...contents[index], ...update, updatedAt: new Date() };
+      return contents[index];
+    },
+    
+    findByIdAndDelete: async (id) => {
+      const index = contents.findIndex(c => c._id === id);
+      if (index === -1) return null;
+      return contents.splice(index, 1)[0];
+    },
+    
+    countDocuments: async (query = {}) => {
+      // Use the find function but get the direct results
+      const finder = mockDB.Content.find(query);
+      return new Promise(resolve => finder.then(results => resolve(results.length)));
     },
   },
 };

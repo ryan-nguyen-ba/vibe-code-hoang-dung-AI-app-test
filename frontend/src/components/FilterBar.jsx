@@ -15,7 +15,15 @@ const FilterBar = () => {
     updateFilters({ status: e.target.value });
   };
 
-  const hasActiveFilters = filters.status || filters.search;
+  const handlePersonaChange = (e) => {
+    updateFilters({ persona: e.target.value });
+  };
+
+  const handleIndustryChange = (e) => {
+    updateFilters({ industry: e.target.value });
+  };
+
+  const hasActiveFilters = filters.status || filters.persona || filters.industry || filters.search;
 
   return (
     <div className={`p-4 mb-6 rounded-2xl shadow-lg ${
@@ -53,8 +61,48 @@ const FilterBar = () => {
             }`}
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="draft">Bản nháp</option>
-            <option value="published">Đã xuất bản</option>
+            <option value="new">Mới</option>
+            <option value="shortlisted">Sơ tuyển</option>
+            <option value="approved">Đã duyệt</option>
+            <option value="archived">Lưu trữ</option>
+          </select>
+        </div>
+
+        {/* Persona Filter */}
+        <div className="flex items-center gap-2">
+          <select
+            value={filters.persona || ''}
+            onChange={handlePersonaChange}
+            className={`w-full md:w-48 px-4 py-2.5 rounded-xl border transition-all ${
+              isDark
+                ? 'bg-gray-700 border-gray-600 text-gray-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
+                : 'bg-white border-gray-300 text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
+            }`}
+          >
+            <option value="">Tất cả Persona</option>
+            <option value="Doanh nghiệp vừa và nhỏ">Doanh nghiệp vừa và nhỏ</option>
+            <option value="Khởi nghiệp công nghệ">Khởi nghiệp công nghệ</option>
+            <option value="Marketer">Marketer</option>
+            <option value="Developer">Developer</option>
+          </select>
+        </div>
+
+        {/* Industry Filter */}
+        <div className="flex items-center gap-2">
+          <select
+            value={filters.industry || ''}
+            onChange={handleIndustryChange}
+            className={`w-full md:w-48 px-4 py-2.5 rounded-xl border transition-all ${
+              isDark
+                ? 'bg-gray-700 border-gray-600 text-gray-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
+                : 'bg-white border-gray-300 text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
+            }`}
+          >
+            <option value="">Tất cả Industry</option>
+            <option value="Công nghệ">Công nghệ</option>
+            <option value="AI">AI</option>
+            <option value="Marketing">Marketing</option>
+            <option value="E-commerce">E-commerce</option>
           </select>
         </div>
 

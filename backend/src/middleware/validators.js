@@ -274,8 +274,26 @@ exports.createContentPlanValidation = [
   body('idea')
     .notEmpty()
     .withMessage('Vui lòng chọn ý tưởng liên kết')
-    .isMongoId()
-    .withMessage('ID ý tưởng không hợp lệ'),
+    .custom((value) => {
+      if (!value || String(value).trim() === '') {
+        throw new Error('Vui lòng chọn ý tưởng liên kết');
+      }
+      
+      const strValue = String(value).trim();
+      
+      // If using mock DB, accept any non-empty string
+      if (global && global.usingMockDB) {
+        return true;
+      }
+      
+      // For real MongoDB, validate ObjectId format
+      const mongoIdRegex = /^[0-9a-fA-F]{24}$/;
+      if (mongoIdRegex.test(strValue)) {
+        return true;
+      }
+      
+      throw new Error('ID ý tưởng không hợp lệ');
+    }),
 
   body('content')
     .trim()
@@ -312,8 +330,19 @@ exports.createContentPlanValidation = [
 exports.updateContentPlanValidation = [
   body('idea')
     .optional()
-    .isMongoId()
-    .withMessage('ID ý tưởng không hợp lệ'),
+    .custom((value) => {
+      if (!value) return true; // Optional field
+      
+      // Accept both MongoDB ObjectId format and mock DB format
+      const mongoIdRegex = /^[0-9a-fA-F]{24}$/;
+      const mockIdRegex = /^(mock_|test_)[0-9a-zA-Z_]+$/;
+      
+      if (mongoIdRegex.test(value) || mockIdRegex.test(value)) {
+        return true;
+      }
+      
+      throw new Error('ID ý tưởng không hợp lệ');
+    }),
 
   body('content')
     .optional()

@@ -7,3 +7,5 @@
 -- Drop table (MySQL automatically handles foreign key constraints)
 DROP TABLE IF EXISTS content_packs;
 
+
+

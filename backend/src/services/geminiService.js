@@ -8,7 +8,7 @@ const aiService = require('./aiService');
 /**
  * Generate tweet từ idea content với tone cụ thể
  */
-async function generateTweet(ideaContent, tone = 'casual', provider = 'gemini') {
+async function generateTweet(ideaContent, tone = 'casual', provider = 'openai') {
   // Mapping tone sang mô tả chi tiết
   const toneDescriptions = {
     formal: 'chuyên nghiệp, trang trọng, học thuật',
@@ -76,7 +76,7 @@ TWEET:
 /**
  * Generate multiple tweet variations
  */
-async function generateTweetVariations(ideaContent, tone = 'casual', count = 3, provider = 'gemini') {
+async function generateTweetVariations(ideaContent, tone = 'casual', count = 3, provider = 'openai') {
   const variations = [];
   
   for (let i = 0; i < count; i++) {
@@ -100,7 +100,7 @@ async function generateTweetVariations(ideaContent, tone = 'casual', count = 3, 
 /**
  * Test generate với prompt tùy chỉnh
  */
-async function generateCustomContent(prompt, provider = 'gemini', temperature = 0.7) {
+async function generateCustomContent(prompt, provider = 'openai', temperature = 0.7) {
   try {
     const result = await aiService.generate({
       prompt: prompt,
@@ -124,7 +124,7 @@ async function generateCustomContent(prompt, provider = 'gemini', temperature = 
 /**
  * Generate content cho platform cụ thể (Twitter, Facebook, LinkedIn, SEO)
  */
-async function generateContentForPlatform(ideaContent, platform = 'twitter', tone = 'casual', provider = 'gemini') {
+async function generateContentForPlatform(ideaContent, platform = 'twitter', tone = 'casual', provider = 'openai') {
   // Mapping tone sang mô tả chi tiết
   const toneDescriptions = {
     formal: 'chuyên nghiệp, trang trọng, học thuật',
@@ -196,6 +196,47 @@ ${ideaContent}
 LINKEDIN POST:
 `.trim()
     },
+    instagram: {
+      maxChars: 2200,
+      prompt: `
+Dựa trên ý tưởng sau, hãy viết 1 Instagram caption:
+
+YÊU CẦU:
+- Tối đa 2200 ký tự (khuyến nghị 100-300 ký tự)
+- Tone: ${toneDesc}, visual, engaging
+- Format Instagram caption với hashtags
+- Có thể dùng emoji phù hợp
+- Có thể có line breaks
+- Visual storytelling, aesthetic
+- Viết bằng tiếng Việt
+- Hấp dẫn, có thể có call-to-action
+
+Ý TƯỞNG:
+${ideaContent}
+
+INSTAGRAM CAPTION:
+`.trim()
+    },
+    tiktok: {
+      maxChars: 2200,
+      prompt: `
+Dựa trên ý tưởng sau, hãy viết 1 TikTok caption:
+
+YÊU CẦU:
+- Tối đa 2200 ký tự (khuyến nghị 50-150 ký tự)
+- Tone: ${toneDesc}, trendy, viral
+- Format TikTok caption ngắn gọn, catchy
+- Có thể dùng emoji, trending hashtags
+- Hook mạnh ở đầu, engaging
+- Viết bằng tiếng Việt
+- Trendy, relatable, entertaining
+
+Ý TƯỞNG:
+${ideaContent}
+
+TIKTOK CAPTION:
+`.trim()
+    },
     seo: {
       maxChars: null, // SEO có format đặc biệt
       prompt: `
@@ -227,7 +268,7 @@ OUTPUT FORMAT (JSON):
 
   const config = platformConfigs[platform.toLowerCase()];
   if (!config) {
-    throw new Error(`Unsupported platform: ${platform}. Supported: twitter, facebook, linkedin, seo`);
+    throw new Error(`Unsupported platform: ${platform}. Supported: twitter, facebook, linkedin, instagram, tiktok, seo`);
   }
 
   try {

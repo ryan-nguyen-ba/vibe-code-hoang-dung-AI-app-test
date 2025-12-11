@@ -16,7 +16,7 @@ const contentBriefSchema = new mongoose.Schema(
     objective: {
       type: String,
       required: [true, 'Main objective is required'],
-      maxlength: [2000, 'Objective cannot exceed 2000 characters'],
+      maxlength: [10000, 'Objective cannot exceed 10000 characters'],
     },
     targetAudience: [{
       type: String,
@@ -50,13 +50,42 @@ const contentBriefSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['draft', 'completed', 'archived'],
+      enum: ['draft', 'review', 'approved'],
       default: 'draft',
     },
+    cta: {
+      type: String,
+      trim: true,
+      maxlength: [500, 'CTA cannot exceed 500 characters'],
+    },
+    idea_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Idea',
+      index: true,
+    },
+    industry: {
+      type: String,
+      trim: true,
+      maxlength: [200, 'Industry cannot exceed 200 characters'],
+    },
+    persona: {
+      type: String,
+      trim: true,
+      maxlength: [200, 'Persona cannot exceed 200 characters'],
+    },
+    references: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Document',
+    }],
     relatedIdeas: [{
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Idea',
     }],
+    contentPlan: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'ContentPlan',
+      default: null,
+    },
   },
   { timestamps: true }
 );
@@ -65,7 +94,41 @@ const contentBriefSchema = new mongoose.Schema(
 contentBriefSchema.index({ user: 1, status: 1 });
 contentBriefSchema.index({ title: 'text', objective: 'text' });
 
-module.exports = mongoose.model('ContentBrief', contentBriefSchema);
+// Export model or mock depending on connection
+let ContentBriefModel;
+
+try {
+  ContentBriefModel = mongoose.model('ContentBrief', contentBriefSchema);
+} catch (e) {
+  // Model already defined
+  ContentBriefModel = mongoose.model('ContentBrief');
+}
+
+// Wrap model to use mock DB when needed
+const ContentBrief = new Proxy(ContentBriefModel, {
+  get(target, prop) {
+    // If global mockDB exists and has ContentBrief, use it for query methods
+    if (global.mockDB && global.mockDB.ContentBrief && ['find', 'findById', 'findOne', 'create', 'findByIdAndUpdate', 'countDocuments'].includes(prop)) {
+      return global.mockDB.ContentBrief[prop];
+    }
+    return target[prop];
+  },
+  construct(target, args) {
+    const instance = new target(...args);
+    
+    // Override save method to use mock DB if available
+    if (global.mockDB && global.mockDB.ContentBrief) {
+      instance.save = async function() {
+        const data = this.toObject ? this.toObject() : this;
+        return await global.mockDB.ContentBrief.create(data);
+      };
+    }
+    
+    return instance;
+  }
+});
+
+module.exports = ContentBrief;
 
 
 

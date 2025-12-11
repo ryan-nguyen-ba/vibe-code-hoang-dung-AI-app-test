@@ -1,110 +1,117 @@
 # Database Migrations
 
-Thư mục này chứa các file migration SQL để tạo và quản lý schema database.
+## Overview
 
-## 📁 Cấu Trúc Files
+This directory contains database migration scripts for schema changes and data transformations.
 
-- `001_create_content_packs.sql` - Migration cho PostgreSQL
-- `001_create_content_packs_mysql.sql` - Migration cho MySQL
-- `README.md` - File hướng dẫn này
+## Available Migrations
 
-## 🚀 Cách Sử Dụng
+| # | Name | Description | Status |
+|---|------|-------------|--------|
+| 002 | `ideas_status_enum` | Update Ideas status enum values | ⚠️ Breaking |
+| 003 | `briefs_status_enum` | Update Briefs status enum values | ⚠️ Breaking |
 
-### PostgreSQL
+## Running Migrations
+
+### Prerequisites
+
+1. Backup your database before running migrations:
+```bash
+# For MongoDB
+mongodump --uri="mongodb://localhost:27017/ai_content_studio" --out=./backup
+```
+
+2. Make sure your database connection is configured in `.env`:
+```
+MONGODB_URI=mongodb://localhost:27017/ai_content_studio
+```
+
+### Execute Migrations
 
 ```bash
-# Kết nối tới database PostgreSQL
-psql -U your_username -d your_database_name
+# Run all migrations (forward)
+cd backend/migrations
+node run-migrations.js up
 
-# Chạy migration
-\i migrations/001_create_content_packs.sql
-
-# Hoặc từ command line
-psql -U your_username -d your_database_name -f migrations/001_create_content_packs.sql
+# Rollback all migrations
+node run-migrations.js down
 ```
 
-### MySQL
+## Migration Details
 
-```bash
-# Kết nối tới database MySQL
-mysql -u your_username -p your_database_name
+### 002: Ideas Status Enum
 
-# Chạy migration
-source migrations/001_create_content_packs_mysql.sql;
+**Purpose**: Align Ideas status values with spec requirements
 
-# Hoặc từ command line
-mysql -u your_username -p your_database_name < migrations/001_create_content_packs_mysql.sql
-```
+**Mapping**:
+- `draft` → `new`
+- `in-progress` → `selected`
+- `published` → `approved`
 
-## 📋 Migration: 001_create_content_packs
+**Affected Models**: `Idea`
 
-Tạo bảng `content_packs` với các đặc điểm:
+**Breaking Change**: Yes - All existing ideas will have updated status values
 
-- **pack_id**: UUID primary key (auto-generated)
-- **brief_id**: UUID, foreign key tới `briefs(brief_id)`
-- **draft_content**: TEXT field cho nội dung draft
-- **word_count**: INTEGER để lưu số từ
-- **status**: ENUM với các giá trị: 'draft', 'review', 'approved', 'published'
-- **created_at**: TIMESTAMP tự động khi tạo
-- **updated_at**: TIMESTAMP tự động cập nhật khi có thay đổi
+### 003: Briefs Status Enum
 
-### Yêu Cầu Tiên Quyết
+**Purpose**: Align Briefs status values with spec requirements
 
-Trước khi chạy migration này, đảm bảo:
+**Mapping**:
+- `draft` → `draft` (unchanged)
+- `completed` → `approved`
+- `archived` → `draft` (demote for re-review)
 
-1. ✅ Bảng `briefs` đã tồn tại với cột `brief_id` kiểu UUID/CHAR(36)
-2. ✅ Database đã được tạo
-3. ✅ User có quyền CREATE TABLE, CREATE INDEX, CREATE TRIGGER
+**New Status**: `in_review` (for review stage)
 
-### Kiểm Tra Sau Migration
+**Affected Models**: `ContentBrief`
 
-```sql
--- Kiểm tra bảng đã được tạo
-\d content_packs;  -- PostgreSQL
-DESCRIBE content_packs;  -- MySQL
+**Breaking Change**: Yes - Briefs in "completed" or "archived" status will change
 
--- Kiểm tra foreign key constraint
-SELECT 
-    CONSTRAINT_NAME,
-    TABLE_NAME,
-    COLUMN_NAME,
-    REFERENCED_TABLE_NAME,
-    REFERENCED_COLUMN_NAME
-FROM information_schema.KEY_COLUMN_USAGE
-WHERE TABLE_NAME = 'content_packs' AND REFERENCED_TABLE_NAME IS NOT NULL;
-```
+## Rollback Strategy
 
-### Rollback (Nếu Cần)
+If something goes wrong after migration:
 
-```sql
--- PostgreSQL
-DROP TRIGGER IF EXISTS trigger_update_content_packs_updated_at ON content_packs;
-DROP FUNCTION IF EXISTS update_content_packs_updated_at();
-DROP TABLE IF EXISTS content_packs CASCADE;
-DROP TYPE IF EXISTS content_pack_status;
+1. **Stop the application immediately**
+2. **Run rollback**:
+   ```bash
+   node run-migrations.js down
+   ```
+3. **Restore from backup** if needed:
+   ```bash
+   mongorestore --uri="mongodb://localhost:27017/ai_content_studio" ./backup/ai_content_studio
+   ```
+4. **Revert code changes** to models
 
--- MySQL
-DROP TABLE IF EXISTS content_packs;
-```
+## Testing
 
-## 📝 Ghi Chú
+Before running in production:
 
-- Migration này sử dụng UUID cho primary key
-- Foreign key có CASCADE để tự động xóa khi brief bị xóa
-- `updated_at` tự động cập nhật (trigger cho PostgreSQL, ON UPDATE cho MySQL)
-- Index được tạo trên `brief_id` và `status` để tối ưu query
+1. Test on a copy of production data
+2. Verify counts before and after:
+   ```javascript
+   // Before migration
+   db.ideas.countDocuments({ status: 'draft' })
+   db.ideas.countDocuments({ status: 'in-progress' })
+   
+   // After migration
+   db.ideas.countDocuments({ status: 'new' })
+   db.ideas.countDocuments({ status: 'selected' })
+   ```
+3. Check that UI displays statuses correctly
+4. Verify filtering still works
 
-## 🔄 Versioning
+## Post-Migration Checklist
 
-Migration files được đặt tên theo format: `###_description.sql`
+- [ ] Verify all ideas have valid status values
+- [ ] Verify all briefs have valid status values
+- [ ] Test status filters in frontend
+- [ ] Test status transitions
+- [ ] Check analytics/dashboard stats
+- [ ] Verify no data loss (total counts match)
 
-- Số thứ tự tăng dần: 001, 002, 003...
-- Mô tả ngắn gọn về nội dung migration
+## Notes
 
-## ⚠️ Lưu Ý
-
-1. **Luôn backup database** trước khi chạy migration
-2. **Kiểm tra dependencies** - đảm bảo các bảng được reference đã tồn tại
-3. **Test trên development** trước khi chạy trên production
-4. **Ghi lại rollback steps** trong comments của migration file
-
+- Migrations are **idempotent** - safe to run multiple times
+- Always backup before running
+- Monitor logs for any errors
+- Test rollback procedure in staging first

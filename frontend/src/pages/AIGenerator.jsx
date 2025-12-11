@@ -62,22 +62,12 @@ const AIGenerator = () => {
     setGeneratedTweet('');
 
     try {
-      const response = await fetch(
-        `http://localhost:5001/api/ideas/${selectedIdeaId}/generate-tweet`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ 
-            tone: selectedTone,
-            platform: selectedPlatform,
-            provider: 'gemini'  // Use Gemini
-          }),
-        }
-      );
-
-      const data = await response.json();
+      // Sử dụng ideaAPI với baseURL chung VITE_API_URL
+      const data = await ideaAPI.generateTweet(selectedIdeaId, {
+        tone: selectedTone,
+        platform: selectedPlatform,
+        provider: 'gemini',
+      });
 
       if (data.success) {
         // Handle different platform formats
@@ -113,23 +103,13 @@ const AIGenerator = () => {
     }
 
     try {
-      const response = await fetch(
-        `http://localhost:5001/api/ideas/${selectedIdeaId}/save-tweet`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ 
-            content: contentToSave,
-            tweet: contentToSave, // Backward compatible
-            tone: selectedTone,
-            platform: selectedPlatform
-          }),
-        }
-      );
-
-      const data = await response.json();
+      // Sử dụng ideaAPI với baseURL chung VITE_API_URL
+      const data = await ideaAPI.saveTweet(selectedIdeaId, {
+        content: contentToSave,
+        tweet: contentToSave, // Backward compatible
+        tone: selectedTone,
+        platform: selectedPlatform,
+      });
 
       if (data.success) {
         setSuccess(`💾 ${platforms.find(p => p.value === selectedPlatform)?.label} content đã được lưu vào ý tưởng!`);

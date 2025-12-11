@@ -21,7 +21,7 @@ exports.generateIdeas = async (req, res) => {
       persona,
       industry,
       count = 10,
-      provider = 'gemini',
+      provider = 'openai',
     } = req.body;
 
     // Validation
@@ -74,7 +74,7 @@ exports.generateAndSave = async (req, res) => {
       persona,
       industry,
       count = 10,
-      provider = 'gemini',
+      provider = 'openai',
     } = req.body;
 
     // Validation
@@ -92,9 +92,12 @@ exports.generateAndSave = async (req, res) => {
     // Get mock DB from request (injected by testRoutes)
     const mockDB = req.mockDB;
 
+    // Get user ID from request
+    const userId = req.user?._id || req.user?.id || null;
+    
     // Generate and save
     const result = await generateAndSaveIdeas(
-      { persona, industry, count, provider },
+      { persona, industry, count, provider, userId },
       mockDB
     );
 

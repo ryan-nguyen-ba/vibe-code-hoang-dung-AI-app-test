@@ -10,6 +10,7 @@ const connectDB = async () => {
     await mockDB.connect();
     usingMockDB = true;
     global.mockDB = mockDB;
+    global.usingMockDB = true;
     return;
   }
 

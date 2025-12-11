@@ -1,108 +1,86 @@
 import React from 'react';
-import { Button } from './ui/button';
+import { FileText, Sparkles, ArrowRight } from 'lucide-react';
 import { useDarkMode } from '../context/DarkModeContext';
-import { cn } from '@/lib/utils';
+import { cn } from '../lib/utils';
+import { Button } from './ui/button';
 
+/**
+ * EmptyState Component
+ * 
+ * Displays an empty state with illustration and CTA when there's no content
+ * 
+ * @param {Object} props
+ * @param {string} props.title - Title text (default: "No content yet")
+ * @param {string} props.description - Description text
+ * @param {string} props.ctaText - CTA button text (default: "Create Content")
+ * @param {Function} props.onCtaClick - CTA button click handler
+ * @param {React.ReactNode} props.icon - Custom icon (optional)
+ * @param {React.ReactNode} props.children - Additional content (optional)
+ */
 const EmptyState = ({
-  icon: Icon,
-  title,
-  description,
-  actionLabel,
-  onAction,
-  className,
-  illustration,
+  title = 'No content yet',
+  description = 'Get started by creating your first multi-platform content.',
+  ctaText = 'Create Content',
+  onCtaClick,
+  icon,
+  children,
 }) => {
   const { isDark } = useDarkMode();
 
+  const DefaultIcon = icon || Sparkles;
+
   return (
-    <div
-      className={cn(
-        "flex flex-col items-center justify-center p-12 text-center",
-        className
-      )}
-    >
-      {/* Icon or Illustration */}
-      <div className="mb-6">
-        {illustration ? (
-          <div className="w-24 h-24 mx-auto flex items-center justify-center">
-            {illustration}
-          </div>
-        ) : Icon ? (
-          <Icon
-            className={cn(
-              "w-24 h-24 mx-auto",
-              isDark ? "text-gray-500" : "text-gray-400"
-            )}
-            strokeWidth={1.5}
-          />
-        ) : (
-          <div
-            className={cn(
-              "w-24 h-24 mx-auto rounded-full flex items-center justify-center",
-              isDark ? "bg-gray-800" : "bg-gray-100"
-            )}
-          >
-            <svg
-              className={cn(
-                "w-12 h-12",
-                isDark ? "text-gray-600" : "text-gray-400"
-              )}
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"
-              />
-            </svg>
-          </div>
-        )}
+    <div className={cn(
+      'flex flex-col items-center justify-center py-12 px-4 text-center',
+      isDark ? 'bg-gray-900' : 'bg-gray-50'
+    )}>
+      {/* Illustration */}
+      <div className={cn(
+        'w-24 h-24 rounded-full flex items-center justify-center mb-6',
+        isDark ? 'bg-gray-800' : 'bg-white',
+        'shadow-lg'
+      )}>
+        <DefaultIcon className={cn(
+          'w-12 h-12',
+          isDark ? 'text-blue-400' : 'text-blue-600'
+        )} />
       </div>
 
       {/* Title */}
-      {title && (
-        <h3
-          className={cn(
-            "text-xl font-semibold mb-2",
-            isDark ? "text-gray-100" : "text-gray-900"
-          )}
-        >
-          {title}
-        </h3>
-      )}
+      <h3 className={cn(
+        'text-2xl font-semibold mb-2',
+        isDark ? 'text-white' : 'text-gray-900'
+      )}>
+        {title}
+      </h3>
 
       {/* Description */}
-      {description && (
-        <p
-          className={cn(
-            "text-muted-foreground mb-6 max-w-md",
-            isDark ? "text-gray-400" : "text-gray-600"
-          )}
+      <p className={cn(
+        'text-base max-w-md mb-6',
+        isDark ? 'text-gray-400' : 'text-gray-600'
+      )}>
+        {description}
+      </p>
+
+      {/* CTA Button */}
+      {onCtaClick && (
+        <Button
+          onClick={onCtaClick}
+          className="flex items-center gap-2"
         >
-          {description}
-        </p>
+          {ctaText}
+          <ArrowRight className="w-4 h-4" />
+        </Button>
       )}
 
-      {/* Action Button */}
-      {actionLabel && onAction && (
-        <Button
-          variant="default"
-          onClick={onAction}
-          className="mt-2"
-        >
-          {actionLabel}
-        </Button>
+      {/* Additional Content */}
+      {children && (
+        <div className="mt-6">
+          {children}
+        </div>
       )}
     </div>
   );
 };
 
 export default EmptyState;
-
-
-
-
-

@@ -17,3 +17,5 @@ DROP TABLE IF EXISTS content_packs CASCADE;
 -- Note: Uncomment only if you're sure no other tables use this ENUM type
 -- DROP TYPE IF EXISTS content_pack_status;
 
+
+

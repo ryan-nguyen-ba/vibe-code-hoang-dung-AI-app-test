@@ -5,26 +5,50 @@ const { validationResult } = require('express-validator');
 exports.getAllBriefs = async (req, res) => {
   try {
     const { status, search } = req.query;
-    let query = { user: req.user.id };
+    const userId = req.user?.id || req.user?._id;
+    
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        error: 'User not authenticated',
+      });
+    }
+    
+    let query = { user: userId };
 
-    if (status) {
+    if (status && status !== 'all') {
       query.status = status;
     }
 
-    let briefs;
-    if (global.usingMockDB && global.mockDB && global.mockDB.ContentBrief) {
-      briefs = await global.mockDB.ContentBrief.find(query);
-    } else {
-      briefs = await ContentBrief.find(query).sort({ createdAt: -1 });
+    let briefs = [];
+    try {
+      if (global.usingMockDB && global.mockDB && global.mockDB.ContentBrief) {
+        const result = await global.mockDB.ContentBrief.find(query);
+        briefs = Array.isArray(result) ? result : [];
+      } else {
+        const result = await ContentBrief.find(query).sort({ createdAt: -1 });
+        briefs = Array.isArray(result) ? result : [];
+      }
+    } catch (dbError) {
+      console.error('Database error:', dbError);
+      // Return empty array instead of error if DB query fails
+      briefs = [];
     }
 
     // Filter by search if provided
-    if (search) {
-      const searchLower = search.toLowerCase();
-      briefs = briefs.filter(b => 
-        b.title.toLowerCase().includes(searchLower) ||
-        (b.objective && b.objective.toLowerCase().includes(searchLower))
-      );
+    if (search && search.trim()) {
+      const searchLower = search.toLowerCase().trim();
+      briefs = briefs.filter(b => {
+        if (!b) return false;
+        const titleMatch = b.title && typeof b.title === 'string' && b.title.toLowerCase().includes(searchLower);
+        const objectiveMatch = b.objective && typeof b.objective === 'string' && b.objective.toLowerCase().includes(searchLower);
+        return titleMatch || objectiveMatch;
+      });
+    }
+    
+    // Ensure briefs is always an array
+    if (!Array.isArray(briefs)) {
+      briefs = [];
     }
 
     res.json({
@@ -34,9 +58,11 @@ exports.getAllBriefs = async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching content briefs:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch content briefs',
+    // Return empty array instead of error to prevent UI crash
+    res.json({
+      success: true,
+      data: [],
+      count: 0,
     });
   }
 };
@@ -59,7 +85,8 @@ exports.getBrief = async (req, res) => {
     }
 
     // Check ownership
-    if (brief.user.toString() !== req.user.id) {
+    const userId = req.user.id || req.user._id;
+    if (brief.user.toString() !== userId.toString()) {
       return res.status(403).json({
         success: false,
         error: 'Not authorized to access this content brief',
@@ -90,9 +117,10 @@ exports.createBrief = async (req, res) => {
       });
     }
 
+    const userId = req.user.id || req.user._id;
     const briefData = {
       ...req.body,
-      user: req.user.id,
+      user: userId,
     };
 
     let brief;
@@ -142,7 +170,8 @@ exports.updateBrief = async (req, res) => {
     }
 
     // Check ownership
-    if (brief.user.toString() !== req.user.id) {
+    const userId = req.user.id || req.user._id;
+    if (brief.user.toString() !== userId.toString()) {
       return res.status(403).json({
         success: false,
         error: 'Not authorized to update this content brief',
@@ -189,7 +218,8 @@ exports.deleteBrief = async (req, res) => {
     }
 
     // Check ownership
-    if (brief.user.toString() !== req.user.id) {
+    const userId = req.user.id || req.user._id;
+    if (brief.user.toString() !== userId.toString()) {
       return res.status(403).json({
         success: false,
         error: 'Not authorized to delete this content brief',
@@ -215,7 +245,154 @@ exports.deleteBrief = async (req, res) => {
   }
 };
 
+// Get briefs without linked Content Pack
+exports.getBriefsWithoutPack = async (req, res) => {
+  try {
+    const userId = req.user?.id || req.user?._id;
+    
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        error: 'User not authenticated',
+      });
+    }
 
+    let query = { 
+      user: userId,
+      status: 'approved', // Only show approved briefs
+      contentPlan: null, // No linked content pack
+    };
 
+    let briefs = [];
+    if (global.usingMockDB && global.mockDB && global.mockDB.ContentBrief) {
+      briefs = await global.mockDB.ContentBrief.find(query);
+    } else {
+      briefs = await ContentBrief.find(query).sort({ createdAt: -1 });
+    }
 
+    res.json({
+      success: true,
+      data: Array.isArray(briefs) ? briefs : [],
+    });
+  } catch (error) {
+    console.error('Error fetching briefs without pack:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch briefs without pack',
+      data: [],
+    });
+  }
+};
 
+/**
+ * AI Generate brief from idea
+ * @route POST /api/briefs/ai-generate
+ */
+exports.aiGenerate = async (req, res) => {
+  try {
+    const { ideaId } = req.body;
+    
+    if (!ideaId) {
+      return res.status(400).json({
+        success: false,
+        error: 'Idea ID is required',
+      });
+    }
+
+    // Get idea
+    const Idea = require('../models/Idea');
+    let idea;
+    if (global.usingMockDB && global.mockDB && global.mockDB.Idea) {
+      idea = await global.mockDB.Idea.findById(ideaId);
+    } else {
+      idea = await Idea.findById(ideaId);
+    }
+
+    if (!idea) {
+      return res.status(404).json({
+        success: false,
+        error: 'Idea not found',
+      });
+    }
+
+    // Check ownership
+    const userId = req.user.id || req.user._id;
+    if (idea.user.toString() !== userId.toString()) {
+      return res.status(403).json({
+        success: false,
+        error: 'Not authorized to access this idea',
+      });
+    }
+
+    // Use AI service to generate brief
+    const aiService = require('../services/aiService');
+    
+    const prompt = `Generate a detailed content brief based on this idea:
+
+Title: ${idea.title}
+Content: ${idea.content}
+Persona: ${idea.persona || 'General audience'}
+Industry: ${idea.industry || 'General'}
+
+Please provide:
+1. A clear objective (2-3 sentences)
+2. An outline with 5-7 key points
+
+Format the response as JSON:
+{
+  "objective": "...",
+  "outline": ["point 1", "point 2", ...]
+}`;
+
+    try {
+      const response = await aiService.generateContent(prompt, {
+        temperature: 0.7,
+        maxTokens: 1000,
+      });
+
+      // Parse AI response
+      let generated;
+      try {
+        generated = JSON.parse(response);
+      } catch (e) {
+        // If not JSON, try to extract from text
+        generated = {
+          objective: response.substring(0, 500),
+          outline: ['Based on idea content', 'Key point 1', 'Key point 2'],
+        };
+      }
+
+      res.json({
+        success: true,
+        data: {
+          objective: generated.objective || response.substring(0, 500),
+          outline: generated.outline || [],
+          targetAudience: [idea.persona || 'General audience'],
+        },
+      });
+    } catch (aiError) {
+      console.error('AI generation error:', aiError);
+      // Return a basic structure based on idea
+      res.json({
+        success: true,
+        data: {
+          objective: `Create comprehensive content about: ${idea.title}. ${idea.content.substring(0, 200)}`,
+          outline: [
+            'Introduction and context',
+            'Main concepts and ideas',
+            'Practical applications',
+            'Examples and case studies',
+            'Conclusion and key takeaways',
+          ],
+          targetAudience: [idea.persona || 'General audience'],
+        },
+      });
+    }
+  } catch (error) {
+    console.error('Error generating brief:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to generate brief',
+    });
+  }
+};

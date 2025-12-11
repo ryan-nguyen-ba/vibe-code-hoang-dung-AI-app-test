@@ -26,10 +26,10 @@ const ideaSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: {
-        values: ['draft', 'in-progress', 'published'],
-        message: 'Trạng thái phải là draft, in-progress hoặc published',
+        values: ['new', 'shortlisted', 'approved', 'archived'],
+        message: 'Trạng thái phải là new, shortlisted, approved hoặc archived',
       },
-      default: 'draft',
+      default: 'new',
     },
     priority: {
       type: String,
@@ -49,6 +49,21 @@ const ideaSchema = new mongoose.Schema(
         message: 'Tags không được để trống',
       },
     },
+    persona: {
+      type: String,
+      trim: true,
+      maxlength: [200, 'Persona không được quá 200 ký tự'],
+    },
+    industry: {
+      type: String,
+      trim: true,
+      maxlength: [200, 'Industry không được quá 200 ký tự'],
+    },
+    linked_brief_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'ContentBrief',
+      default: null,
+    },
     scheduledPosts: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -67,8 +82,42 @@ ideaSchema.index({ status: 1 });
 ideaSchema.index({ priority: 1 });
 ideaSchema.index({ tags: 1 });
 ideaSchema.index({ user: 1 });
+ideaSchema.index({ persona: 1 });
+ideaSchema.index({ industry: 1 });
 
-const Idea = mongoose.model('Idea', ideaSchema);
+// Export model or mock depending on connection
+let IdeaModel;
+
+try {
+  IdeaModel = mongoose.model('Idea', ideaSchema);
+} catch (e) {
+  // Model already defined
+  IdeaModel = mongoose.model('Idea');
+}
+
+// Wrap model to use mock DB when needed
+const Idea = new Proxy(IdeaModel, {
+  get(target, prop) {
+    // If global mockDB exists and has Idea, use it for query methods
+    if (global.mockDB && global.mockDB.Idea && ['find', 'findById', 'findOne', 'create', 'findByIdAndUpdate', 'findByIdAndDelete', 'countDocuments'].includes(prop)) {
+      return global.mockDB.Idea[prop];
+    }
+    return target[prop];
+  },
+  construct(target, args) {
+    const instance = new target(...args);
+    
+    // Override save method to use mock DB if available
+    if (global.mockDB && global.mockDB.Idea) {
+      instance.save = async function() {
+        const data = this.toObject ? this.toObject() : this;
+        return await global.mockDB.Idea.create(data);
+      };
+    }
+    
+    return instance;
+  }
+});
 
 module.exports = Idea;
 

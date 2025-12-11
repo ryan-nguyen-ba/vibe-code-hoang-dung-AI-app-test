@@ -8,12 +8,14 @@ const testRoutes = require('./routes/testRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const scheduleRoutes = require('./routes/scheduleRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
-const webSourceRoutes = require('./routes/webSourceRoutes');
-const ruleRoutes = require('./routes/ruleRoutes');
 const briefRoutes = require('./routes/briefRoutes');
-const draftRoutes = require('./routes/draftRoutes');
 const contentPlanRoutes = require('./routes/contentPlanRoutes');
 const packRoutes = require('./routes/packRoutes');
+const documentRoutes = require('./routes/documentRoutes');
+const versionRoutes = require('./routes/versionRoutes');
+const publishEventRoutes = require('./routes/publishEventRoutes');
+const derivativeTemplateRoutes = require('./routes/derivativeTemplateRoutes');
+const contentRoutes = require('./routes/contentRoutes');
 const errorHandler = require('./middleware/errorHandler');
 const { startPublisherJob } = require('./jobs/publisherJob');
 
@@ -21,7 +23,12 @@ const { startPublisherJob } = require('./jobs/publisherJob');
 const app = express();
 
 // Middleware
-app.use(cors()); // Enable CORS cho tất cả origins
+app.use(cors({
+  origin: ['http://localhost:3000', 'http://localhost:5173', 'http://127.0.0.1:3000', 'http://127.0.0.1:5173'],
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+})); // Enable CORS cho frontend
 app.use(express.json()); // Parse JSON bodies
 app.use(express.urlencoded({ extended: true })); // Parse URL-encoded bodies
 
@@ -90,12 +97,14 @@ app.use('/api/ideas', testRoutes);
 // app.use('/api/ideas', ideaRoutes); // Real routes (requires auth)
 app.use('/api/schedules', scheduleRoutes);
 app.use('/api/analytics', analyticsRoutes);
-app.use('/api/web-sources', webSourceRoutes);
-app.use('/api/rules', ruleRoutes);
 app.use('/api/briefs', briefRoutes);
-app.use('/api/drafts', draftRoutes);
 app.use('/api/content-plans', contentPlanRoutes);
 app.use('/api/packs', packRoutes);
+app.use('/api/documents', documentRoutes);
+app.use('/api/versions', versionRoutes);
+app.use('/api/publish-events', publishEventRoutes);
+app.use('/api/derivative-templates', derivativeTemplateRoutes);
+app.use('/api/contents', contentRoutes);
 
 // Error Handler (phải đặt sau tất cả routes)
 app.use(errorHandler);
@@ -109,6 +118,7 @@ app.use((req, res) => {
 });
 
 // Start server after DB connection
+// Default to 5001 (port 5000 is used by macOS AirPlay)
 const PORT = process.env.PORT || 5001;
 
 async function startServer() {

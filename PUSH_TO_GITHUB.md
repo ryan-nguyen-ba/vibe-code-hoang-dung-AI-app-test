@@ -92,3 +92,5 @@ xcode-select --install
 - Kiểm tra repository là public hoặc bạn đã được thêm vào với quyền write
 
 
+
+

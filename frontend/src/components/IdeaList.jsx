@@ -1,15 +1,64 @@
-import React from 'react';
-import { FiInbox, FiEdit2, FiTrash2 } from 'react-icons/fi';
+import React, { useState } from 'react';
+import { FiInbox, FiEdit2, FiTrash2, FiCheck, FiFileText } from 'react-icons/fi';
 import { useIdeas } from '../context/IdeaContext';
 import { useDarkMode } from '../context/DarkModeContext';
 import ErrorMessage from './ErrorMessage';
+import IdeaCard from './IdeaCard';
 
-const IdeaList = ({ onEdit, onDelete }) => {
-  const { ideas, loading, error } = useIdeas();
+const IdeaList = ({ onEdit, onDelete, onConvertToBrief, onLinkToBrief }) => {
+  const { ideas, loading, error, updateIdea } = useIdeas();
   const { isDark } = useDarkMode();
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [showBulkActions, setShowBulkActions] = useState(false);
 
   // Ensure ideas is always an array
   const safeIdeas = Array.isArray(ideas) ? ideas : [];
+
+  const handleSelectAll = () => {
+    if (selectedIds.length === safeIdeas.length) {
+      setSelectedIds([]);
+      setShowBulkActions(false);
+    } else {
+      setSelectedIds(safeIdeas.map(idea => idea._id));
+      setShowBulkActions(true);
+    }
+  };
+
+  const handleSelectIdea = (ideaId) => {
+    setSelectedIds(prev => {
+      const newSelection = prev.includes(ideaId)
+        ? prev.filter(id => id !== ideaId)
+        : [...prev, ideaId];
+      setShowBulkActions(newSelection.length > 0);
+      return newSelection;
+    });
+  };
+
+  const handleBulkStatusChange = async (newStatus) => {
+    try {
+      await Promise.all(
+        selectedIds.map(id => {
+          const idea = safeIdeas.find(i => i._id === id);
+          return updateIdea(id, { ...idea, status: newStatus });
+        })
+      );
+      setSelectedIds([]);
+      setShowBulkActions(false);
+    } catch (err) {
+      console.error('Bulk update error:', err);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (!window.confirm(`Delete ${selectedIds.length} ideas?`)) return;
+    try {
+      await Promise.all(selectedIds.map(id => onDelete(id)));
+      setSelectedIds([]);
+      setShowBulkActions(false);
+    } catch (err) {
+      console.error('Bulk delete error:', err);
+    }
+  };
 
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
@@ -107,16 +156,84 @@ const IdeaList = ({ onEdit, onDelete }) => {
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    <>
+      {/* Bulk Actions Bar */}
+      {showBulkActions && (
+        <div className={`mb-4 p-4 rounded-xl border flex items-center justify-between ${
+          isDark ? 'bg-blue-500/10 border-blue-500/30' : 'bg-blue-50 border-blue-200'
+        }`}>
+          <div className="flex items-center gap-3">
+            <span className={`font-medium ${isDark ? 'text-blue-400' : 'text-blue-700'}`}>
+              {selectedIds.length} selected
+            </span>
+            <button
+              onClick={handleSelectAll}
+              className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
+                isDark
+                  ? 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                  : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+              }`}
+            >
+              Deselect All
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => handleBulkStatusChange('shortlisted')}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-yellow-600 hover:bg-yellow-700 text-white"
+            >
+              Mark Shortlisted
+            </button>
+            <button
+              onClick={() => handleBulkStatusChange('approved')}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-green-600 hover:bg-green-700 text-white"
+            >
+              Approve
+            </button>
+            <button
+              onClick={handleBulkDelete}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-red-600 hover:bg-red-700 text-white"
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Select All Checkbox */}
+      <div className="mb-4 flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={selectedIds.length === safeIdeas.length && safeIdeas.length > 0}
+          onChange={handleSelectAll}
+          className="w-4 h-4 rounded"
+        />
+        <label className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+          Select All ({safeIdeas.length} ideas)
+        </label>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
       {safeIdeas.map((idea) => (
         <div
           key={idea._id || Math.random()}
-          className={`border rounded-xl p-6 transition-all hover:shadow-lg ${
-            isDark
-              ? 'border-gray-700 bg-gray-800'
-              : 'border-gray-200 bg-white'
+          className={`border rounded-xl p-6 transition-all hover:shadow-lg relative ${
+            selectedIds.includes(idea._id)
+              ? isDark
+                ? 'border-blue-500 bg-blue-500/10'
+                : 'border-blue-400 bg-blue-50'
+              : isDark
+                ? 'border-gray-700 bg-gray-800'
+                : 'border-gray-200 bg-white'
           }`}
         >
+          {/* Checkbox */}
+          <input
+            type="checkbox"
+            checked={selectedIds.includes(idea._id)}
+            onChange={() => handleSelectIdea(idea._id)}
+            className="absolute top-4 left-4 w-4 h-4 rounded"
+          />
           {/* Card Header */}
           <div className="flex items-start justify-between mb-4">
             <h3 className={`text-lg font-semibold truncate flex-1 mr-2 ${
@@ -166,7 +283,21 @@ const IdeaList = ({ onEdit, onDelete }) => {
             )}
 
             {/* Action Buttons */}
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex items-center justify-end gap-2 flex-wrap">
+              {onLinkToBrief && (
+                <button
+                  onClick={() => onLinkToBrief(idea)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 ${
+                    isDark
+                      ? 'bg-green-600 hover:bg-green-700 text-white'
+                      : 'bg-green-600 hover:bg-green-700 text-white'
+                  }`}
+                        title="Tạo Content Generation từ ý tưởng này"
+                      >
+                        <FiFileText className="w-3.5 h-3.5" />
+                        <span>Tạo Content</span>
+                </button>
+              )}
               <button
                 onClick={() => onEdit(idea)}
                 className={`p-2 rounded-lg transition-colors ${
@@ -193,7 +324,8 @@ const IdeaList = ({ onEdit, onDelete }) => {
           </div>
         </div>
       ))}
-    </div>
+      </div>
+    </>
   );
 };
 

@@ -19,8 +19,11 @@ export const IdeaProvider = ({ children }) => {
   const [stats, setStats] = useState({ total: 0, draft: 0, published: 0, popularTags: [] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'table'
   const [filters, setFilters] = useState({
     status: '',
+    persona: '',
+    industry: '',
     tags: '',
     search: '',
     page: 1,
@@ -124,6 +127,8 @@ export const IdeaProvider = ({ children }) => {
   const resetFilters = () => {
     const defaultFilters = {
       status: '',
+      persona: '',
+      industry: '',
       tags: '',
       search: '',
       page: 1,
@@ -145,6 +150,8 @@ export const IdeaProvider = ({ children }) => {
     stats,
     loading,
     error,
+    viewMode,
+    setViewMode,
     filters,
     pagination,
     fetchIdeas,

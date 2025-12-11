@@ -36,3 +36,5 @@ echo "   - Hoặc tải về thủ công từ:"
 echo "     https://developer.apple.com/download/all/"
 echo ""
 
+
+

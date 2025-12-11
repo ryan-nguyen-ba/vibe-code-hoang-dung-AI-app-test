@@ -8,6 +8,7 @@ const {
   updateContentPlan,
   deleteContentPlan,
   getStats,
+  generateContentPlanFromIdea,
 } = require('../controllers/contentPlanController');
 const {
   createContentPlanValidation,
@@ -23,6 +24,9 @@ router.use(mockAuth); // Mock auth (auto-login as test user)
 
 // Route cho thống kê (đặt trước /:id để tránh conflict)
 router.get('/stats', getStats);
+
+// Route để AI tự động tạo kế hoạch từ idea (đặt trước /:id)
+router.post('/generate', generateContentPlanFromIdea);
 
 // Route để lấy tất cả plans theo idea_id
 router.get('/idea/:ideaId', getContentPlansByIdeaId);

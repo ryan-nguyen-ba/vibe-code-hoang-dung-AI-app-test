@@ -2,7 +2,7 @@ import React from 'react';
 import { AlertCircle } from 'lucide-react';
 import { useDarkMode } from '../context/DarkModeContext';
 
-const ErrorMessage = ({ message, onRetry, className = '' }) => {
+const ErrorMessage = ({ message, onDismiss, onRetry, className = '' }) => {
   const { isDark } = useDarkMode();
 
   if (!message) return null;
@@ -22,13 +22,28 @@ const ErrorMessage = ({ message, onRetry, className = '' }) => {
         size={20}
       />
       <div className="flex-1 min-w-0">
-        <p
-          className={`text-sm ${
-            isDark ? 'text-red-300' : 'text-red-700'
-          }`}
-        >
-          {message}
-        </p>
+        <div className="flex items-start justify-between gap-2">
+          <p
+            className={`text-sm flex-1 ${
+              isDark ? 'text-red-300' : 'text-red-700'
+            }`}
+          >
+            {message}
+          </p>
+          {onDismiss && (
+            <button
+              onClick={onDismiss}
+              className={`flex-shrink-0 p-1 rounded transition-colors ${
+                isDark
+                  ? 'hover:bg-red-800/50 text-red-300'
+                  : 'hover:bg-red-100 text-red-700'
+              }`}
+              aria-label="Dismiss"
+            >
+              ✕
+            </button>
+          )}
+        </div>
         {onRetry && (
           <button
             onClick={onRetry}
@@ -47,6 +62,8 @@ const ErrorMessage = ({ message, onRetry, className = '' }) => {
 };
 
 export default ErrorMessage;
+
+
 
 
 

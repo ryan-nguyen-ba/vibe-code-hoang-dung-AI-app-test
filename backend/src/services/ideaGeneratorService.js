@@ -62,7 +62,7 @@ function cleanText(text) {
  * @param {number} attempt - Current attempt number (for retry)
  * @returns {Array} Array of generated ideas
  */
-async function generateContentIdeas(persona, industry, count = 10, provider = 'gemini', attempt = 1) {
+async function generateContentIdeas(persona, industry, count = 10, provider = 'openai', attempt = 1) {
   const maxAttempts = 3;
   
   console.log(`\n🎯 Generating ${count} content ideas (Attempt ${attempt}/${maxAttempts})...`);
@@ -239,7 +239,7 @@ EXAMPLE (correct format):
  * @returns {Object} Result with saved ideas
  */
 async function generateAndSaveIdeas(data, mockDB = null) {
-  const { persona, industry, count = 10, provider = 'gemini' } = data;
+  const { persona, industry, count = 10, provider = 'openai' } = data;
 
   // Validate input
   if (!persona || !industry) {
@@ -254,24 +254,48 @@ async function generateAndSaveIdeas(data, mockDB = null) {
   const result = await generateContentIdeas(persona, industry, count, provider);
 
   // Save to database (hoặc mock DB)
-  if (mockDB) {
-    // Save to mock database
-    result.ideas.forEach((idea) => {
-      const savedIdea = {
-        _id: `test_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        ...idea,
-        generatedTweets: [],
-        createdAt: new Date(),
-        updatedAt: new Date(),
+  const Idea = require('../models/Idea');
+  const userId = data.userId || null;
+  
+  const savedIdeas = [];
+  
+  for (const ideaData of result.ideas) {
+    try {
+      const ideaToSave = {
+        ...ideaData,
+        persona: persona, // Lưu persona từ user input
+        industry: industry, // Lưu industry từ user input
+        status: 'new',
+        user: userId,
       };
-      mockDB.push(savedIdea);
-    });
+      
+      if (mockDB) {
+        // Save to mock database
+        const savedIdea = {
+          _id: `test_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+          ...ideaToSave,
+          generatedTweets: [],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        mockDB.push(savedIdea);
+        savedIdeas.push(savedIdea);
+      } else {
+        // Save to real database
+        const idea = new Idea(ideaToSave);
+        const saved = await idea.save();
+        savedIdeas.push(saved);
+      }
+    } catch (saveError) {
+      console.error('Error saving idea:', saveError);
+      // Continue with other ideas even if one fails
+    }
   }
 
   return {
     success: true,
-    count: result.ideas.length,
-    ideas: result.ideas,
+    count: savedIdeas.length,
+    ideas: savedIdeas, // Return saved ideas with persona and industry
     metadata: result.metadata,
   };
 }

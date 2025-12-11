@@ -87,8 +87,46 @@ async function validateBrief(briefId, userId) {
   return brief;
 }
 
+/**
+ * Validate pack status transition
+ * @param {string} current - Current status
+ * @param {string} next - Next status
+ * @returns {{ passed: boolean, error?: string }} - Validation result
+ */
+function validatePackStatusTransition(current, next) {
+  // Valid transitions
+  const validTransitions = {
+    'draft': ['review'],
+    'review': ['approved'],
+    'approved': ['published'],
+  };
+
+  // Check if current status exists
+  if (!validTransitions[current]) {
+    return {
+      passed: false,
+      error: `Invalid current status: ${current}. Valid statuses are: draft, review, approved, published`,
+    };
+  }
+
+  // Check if transition is allowed
+  if (!validTransitions[current].includes(next)) {
+    const allowedStatuses = validTransitions[current].join(', ');
+    return {
+      passed: false,
+      error: `Cannot transition from "${current}" to "${next}". Allowed transitions from "${current}": ${allowedStatuses}`,
+    };
+  }
+
+  // Transition is valid
+  return {
+    passed: true,
+  };
+}
+
 module.exports = {
   createPromptFromBrief,
   validateBrief,
+  validatePackStatusTransition,
 };
 

@@ -28,3 +28,5 @@ CREATE TABLE IF NOT EXISTS content_packs (
 -- Note: MySQL automatically handles updated_at with ON UPDATE CURRENT_TIMESTAMP
 -- No trigger needed for MySQL version
 
+
+

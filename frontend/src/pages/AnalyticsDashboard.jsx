@@ -1,25 +1,78 @@
 import React, { useEffect, useState } from 'react';
 import { FiBarChart2 } from 'react-icons/fi';
-import { analyticsAPI } from '../services/api';
+import { analyticsAPI, briefAPI, contentPlanAPI } from '../services/api';
 import { useDarkMode } from '../context/DarkModeContext';
 import ErrorMessage from '../components/ErrorMessage';
+import AnalyticsFunnel from '../components/AnalyticsFunnel';
 
 const AnalyticsDashboard = () => {
   const { isDark } = useDarkMode();
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [funnelData, setFunnelData] = useState({ drafts: 0, derivatives: 0, published: 0 });
 
   const fetchOverview = async () => {
     setLoading(true);
     setError('');
     try {
       const res = await analyticsAPI.getOverview();
-      setOverview(res.data || null);
+      if (res && res.success) {
+        setOverview(res.data || null);
+        setError(''); // Clear error on success
+        // Fetch funnel data after successful overview fetch
+        await fetchFunnelData();
+      } else if (res && res.data) {
+        // Handle case where data is directly in response
+        setOverview(res.data);
+        setError('');
+        await fetchFunnelData();
+      } else {
+        // Empty response is not an error
+        setOverview(null);
+        setError('');
+      }
     } catch (err) {
-      setError(err.message || 'Không thể tải dữ liệu analytics');
+      console.error('Error fetching analytics:', err);
+      // Only show error if it's a real error
+      if (err.isNetworkError) {
+        setError('Không thể kết nối đến server. Vui lòng kiểm tra backend có đang chạy không.');
+      } else {
+        const errorMessage = err.message || 'Không thể tải dữ liệu analytics';
+        // Don't show generic "Có lỗi xảy ra" for empty responses
+        if (errorMessage !== 'Có lỗi xảy ra') {
+          setError(errorMessage);
+        } else {
+          setError(''); // Clear generic errors
+          setOverview(null);
+        }
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchFunnelData = async () => {
+    try {
+      // Fetch drafts (content plans with status draft)
+      const plansRes = await contentPlanAPI.getAll({ status: 'draft' });
+      const drafts = plansRes.success ? (plansRes.data?.length || 0) : 0;
+      
+      // Fetch derivatives (content packs)
+      const packsRes = await contentPlanAPI.getAll({ status: 'approved' });
+      const derivatives = packsRes.success ? (packsRes.data?.length || 0) : 0;
+      
+      // Fetch published (from analytics or schedules)
+      const published = overview?.totalPosts || 0;
+      
+      setFunnelData({
+        drafts,
+        derivatives,
+        published,
+      });
+    } catch (err) {
+      console.error('Error fetching funnel data:', err);
+      setFunnelData({ drafts: 0, derivatives: 0, published: 0 });
     }
   };
 
@@ -93,6 +146,9 @@ const AnalyticsDashboard = () => {
                 isDark={isDark}
               />
             </div>
+
+            {/* Funnel Chart */}
+            <AnalyticsFunnel data={funnelData} onRefresh={fetchFunnelData} />
 
             {/* Recent posts */}
             <div className={`rounded-lg border overflow-hidden ${

@@ -195,8 +195,26 @@ class AIService {
   /**
    * Unified generate method - Tự động chọn provider
    */
-  async generate({ prompt, provider = 'gemini', model = null, temperature = 0.7 }) {
-    console.log(`\n🤖 Generating with ${provider}...`);
+  async generate({ prompt, provider = 'openai', model = null, temperature = 0.7 }) {
+    // Auto-fallback: Nếu provider không có key, chuyển sang OpenAI
+    let actualProvider = provider.toLowerCase();
+    if (actualProvider === 'gemini' && !this.clients.gemini) {
+      console.warn('⚠️  Gemini API key not configured, falling back to OpenAI');
+      actualProvider = 'openai';
+    }
+    if (actualProvider === 'anthropic' && !this.clients.anthropic) {
+      console.warn('⚠️  Anthropic API key not configured, falling back to OpenAI');
+      actualProvider = 'openai';
+    }
+    if (actualProvider === 'deepseek' && !this.clients.deepseek) {
+      console.warn('⚠️  Deepseek API key not configured, falling back to OpenAI');
+      actualProvider = 'openai';
+    }
+    if (actualProvider === 'openai' && !this.clients.openai) {
+      throw new Error('OpenAI API key not configured');
+    }
+
+    console.log(`\n🤖 Generating with ${actualProvider}...`);
     console.log(`📝 Prompt: ${prompt.substring(0, 100)}...`);
     console.log(`🌡️  Temperature: ${temperature}`);
 
@@ -205,7 +223,7 @@ class AIService {
     try {
       let result;
 
-      switch (provider.toLowerCase()) {
+      switch (actualProvider) {
         case 'openai':
           result = await this.generateWithOpenAI(prompt, model, temperature);
           break;
@@ -220,7 +238,7 @@ class AIService {
           result = await this.generateWithDeepseek(prompt, model, temperature);
           break;
         default:
-          throw new Error(`Unknown provider: ${provider}`);
+          throw new Error(`Unknown provider: ${actualProvider}`);
       }
 
       const duration = Date.now() - startTime;
@@ -393,8 +411,25 @@ class AIService {
    * @param {string} options.model - Model name
    * @param {number} options.temperature - Temperature
    */
-  async stream({ prompt, onChunk, provider = 'gemini', model = null, temperature = 0.7 }) {
-    console.log(`\n🤖 Streaming with ${provider}...`);
+  async stream({ prompt, onChunk, provider = 'openai', model = null, temperature = 0.7 }) {
+    // Auto-fallback: Nếu provider không có key, chuyển sang OpenAI
+    let actualProvider = provider.toLowerCase();
+    if (actualProvider === 'gemini' && !this.clients.gemini) {
+      console.warn('⚠️  Gemini API key not configured, falling back to OpenAI');
+      actualProvider = 'openai';
+    }
+    if (actualProvider === 'anthropic' && !this.clients.anthropic) {
+      console.warn('⚠️  Anthropic API key not configured, falling back to OpenAI');
+      actualProvider = 'openai';
+    }
+    if (actualProvider === 'deepseek' && !this.clients.deepseek) {
+      console.warn('⚠️  Deepseek API key not configured, falling back to OpenAI');
+      actualProvider = 'openai';
+    }
+    if (actualProvider === 'openai' && !this.clients.openai) {
+      throw new Error('OpenAI API key not configured');
+    }
+    console.log(`\n🤖 Streaming with ${actualProvider}...`);
     console.log(`📝 Prompt: ${prompt.substring(0, 100)}...`);
 
     const startTime = Date.now();
@@ -402,7 +437,7 @@ class AIService {
     try {
       let result;
 
-      switch (provider.toLowerCase()) {
+      switch (actualProvider) {
         case 'openai':
           result = await this.streamWithOpenAI(prompt, onChunk, model, temperature);
           break;
@@ -410,7 +445,7 @@ class AIService {
           result = await this.streamWithGemini(prompt, onChunk, model, temperature);
           break;
         default:
-          throw new Error(`Streaming not supported for provider: ${provider}`);
+          throw new Error(`Streaming not supported for provider: ${actualProvider}`);
       }
 
       const duration = Date.now() - startTime;

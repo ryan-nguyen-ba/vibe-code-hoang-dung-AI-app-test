@@ -7,6 +7,7 @@ const {
   updateIdea,
   deleteIdea,
   getStats,
+  convertToBrief,
 } = require('../controllers/ideaController');
 const {
   createIdeaValidation,
@@ -31,6 +32,9 @@ router
   .get(getIdeaById)
   .put(updateIdeaValidation, updateIdea)
   .delete(deleteIdea);
+
+// Convert idea to brief
+router.post('/:id/convert-to-brief', convertToBrief);
 
 module.exports = router;
 

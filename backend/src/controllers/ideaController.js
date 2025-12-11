@@ -6,7 +6,7 @@ const { validationResult } = require('express-validator');
 // @access  Private
 exports.getAllIdeas = async (req, res, next) => {
   try {
-    const { status, priority, tags, search, page = 1, limit = 10 } = req.query;
+    const { status, priority, tags, search, persona, industry, page = 1, limit = 10 } = req.query;
 
     // Xây dựng query filter - chỉ lấy ideas của user hiện tại
     const query = { user: req.user._id };
@@ -23,6 +23,14 @@ exports.getAllIdeas = async (req, res, next) => {
       query.tags = { $in: tags.split(',') };
     }
 
+    if (persona) {
+      query.persona = { $regex: persona, $options: 'i' };
+    }
+
+    if (industry) {
+      query.industry = { $regex: industry, $options: 'i' };
+    }
+
     if (search) {
       query.$or = [
         { title: { $regex: search, $options: 'i' } },
@@ -33,13 +41,55 @@ exports.getAllIdeas = async (req, res, next) => {
 
     // Pagination
     const skip = (page - 1) * limit;
-    const total = await Idea.countDocuments(query);
-
-    const ideas = await Idea.find(query)
-      .populate('user', 'name email')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(parseInt(limit));
+    let ideas, total;
+    
+    if (global.usingMockDB && global.mockDB && global.mockDB.Idea) {
+      // Use mock DB
+      const allIdeas = await Idea.find(query);
+      total = allIdeas.length;
+      
+      // Sort, skip, limit manually
+      ideas = allIdeas
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+        .slice(skip, skip + parseInt(limit));
+      
+      // Populate user and linked_brief_id manually
+      const ContentBrief = require('../models/ContentBrief');
+      ideas = await Promise.all(ideas.map(async (idea) => {
+        const populatedIdea = {
+          ...idea,
+          user: {
+            _id: idea.user,
+            name: req.user.name || 'Test User',
+            email: req.user.email || 'test@example.com',
+          },
+        };
+        
+        // Populate linked_brief_id if exists
+        if (idea.linked_brief_id) {
+          let brief;
+          if (global.usingMockDB && global.mockDB && global.mockDB.ContentBrief) {
+            brief = await global.mockDB.ContentBrief.findById(idea.linked_brief_id);
+          } else {
+            brief = await ContentBrief.findById(idea.linked_brief_id).select('title status');
+          }
+          if (brief) {
+            populatedIdea.linked_brief_id = brief;
+          }
+        }
+        
+        return populatedIdea;
+      }));
+    } else {
+      // Use real MongoDB
+      total = await Idea.countDocuments(query);
+      ideas = await Idea.find(query)
+        .populate('user', 'name email')
+        .populate('linked_brief_id', 'title status')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(parseInt(limit));
+    }
 
     res.status(200).json({
       success: true,
@@ -108,20 +158,50 @@ exports.createIdea = async (req, res, next) => {
       });
     }
 
-    const { title, description, content, status, priority, tags } = req.body;
+    const { title, description, content, status, priority, tags, persona, industry } = req.body;
 
-    const idea = await Idea.create({
-      user: req.user._id,
-      title,
-      description,
-      content,
-      status,
-      priority,
-      tags,
-    });
+    let idea;
+    
+    if (global.usingMockDB && global.mockDB && global.mockDB.Idea) {
+      // Use mock DB
+      idea = await Idea.create({
+        user: req.user._id,
+        title,
+        description,
+        content,
+        status,
+        priority,
+        tags,
+        persona,
+        industry,
+      });
+      
+      // Populate user info manually for mock DB
+      idea.user = {
+        _id: req.user._id,
+        name: req.user.name || 'Test User',
+        email: req.user.email || 'test@example.com',
+      };
+    } else {
+      // Use real MongoDB
+      idea = await Idea.create({
+        user: req.user._id,
+        title,
+        description,
+        content,
+        status,
+        priority,
+        tags,
+        persona,
+        industry,
+      });
+      
+      // Populate user info
+      await idea.populate('user', 'name email');
+    }
 
-    // Populate user info
-    await idea.populate('user', 'name email');
+    console.log(`✅ Idea created: ${idea._id}, Title: ${idea.title}`);
+    console.log(`📦 Using Mock DB: ${global.usingMockDB}`);
 
     res.status(201).json({
       success: true,
@@ -164,12 +244,12 @@ exports.updateIdea = async (req, res, next) => {
       });
     }
 
-    const { title, description, content, status, priority, tags } = req.body;
+    const { title, description, content, status, priority, tags, persona, industry } = req.body;
 
     // Cập nhật các trường
     idea = await Idea.findByIdAndUpdate(
       req.params.id,
-      { title, description, content, status, priority, tags },
+      { title, description, content, status, priority, tags, persona, industry },
       {
         new: true,
         runValidators: true,
@@ -232,6 +312,76 @@ exports.deleteIdea = async (req, res, next) => {
   }
 };
 
+// @desc    Convert Idea to Brief
+// @route   POST /api/ideas/:id/convert-to-brief
+// @access  Private
+exports.convertToBrief = async (req, res, next) => {
+  try {
+    const idea = await Idea.findById(req.params.id);
+    
+    if (!idea) {
+      return res.status(404).json({ 
+        success: false, 
+        message: 'Idea not found' 
+      });
+    }
+    
+    // Check ownership
+    if (idea.user.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Not authorized to convert this idea' 
+      });
+    }
+
+    // Check if already converted
+    if (idea.linked_brief_id) {
+      return res.status(400).json({
+        success: false,
+        message: 'Idea already converted to brief',
+        data: { briefId: idea.linked_brief_id }
+      });
+    }
+
+    const ContentBrief = require('../models/ContentBrief');
+
+    // Create brief from idea
+    const briefData = {
+      user: req.user._id,
+      title: idea.title,
+      objective: idea.content,
+      targetAudience: idea.persona ? [idea.persona] : [],
+      industry: idea.industry || '',
+      persona: idea.persona || '',
+      contentStructure: [],
+      keywords: idea.tags || [],
+      status: 'draft',
+      idea_id: idea._id,
+    };
+
+    let brief;
+    if (global.usingMockDB && global.mockDB && global.mockDB.ContentBrief) {
+      brief = await global.mockDB.ContentBrief.create(briefData);
+    } else {
+      brief = new ContentBrief(briefData);
+      await brief.save();
+    }
+
+    // Update idea with linked_brief_id
+    await Idea.findByIdAndUpdate(idea._id, { 
+      linked_brief_id: brief._id 
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Idea converted to brief successfully',
+      data: brief,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Lấy thống kê của user
 // @route   GET /api/ideas/stats
 // @access  Private
@@ -239,17 +389,17 @@ exports.getStats = async (req, res, next) => {
   try {
     // Chỉ lấy thống kê của user hiện tại
     const totalIdeas = await Idea.countDocuments({ user: req.user._id });
-    const draftIdeas = await Idea.countDocuments({
+    const newIdeas = await Idea.countDocuments({
       user: req.user._id,
-      status: 'draft',
+      status: 'new',
     });
-    const inProgressIdeas = await Idea.countDocuments({
+    const selectedIdeas = await Idea.countDocuments({
       user: req.user._id,
-      status: 'in-progress',
+      status: 'selected',
     });
-    const publishedIdeas = await Idea.countDocuments({
+    const approvedIdeas = await Idea.countDocuments({
       user: req.user._id,
-      status: 'published',
+      status: 'approved',
     });
 
     // Lấy các tags phổ biến của user
@@ -271,9 +421,10 @@ exports.getStats = async (req, res, next) => {
       success: true,
       data: {
         total: totalIdeas,
-        draft: draftIdeas,
-        inProgress: inProgressIdeas,
-        published: publishedIdeas,
+        new: newIdeas,
+        selected: selectedIdeas,
+        approved: approvedIdeas,
+        draft: newIdeas, // Backward compat
         popularTags: popularTags.map((tag) => ({
           name: tag._id,
           count: tag.count,
