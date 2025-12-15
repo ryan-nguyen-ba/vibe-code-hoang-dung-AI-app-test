@@ -330,3 +330,4 @@ router.post('/generate-derivatives', generateDerivatives);
 2. Missing dedicated AI endpoints
 3. Some field naming inconsistencies
 
+

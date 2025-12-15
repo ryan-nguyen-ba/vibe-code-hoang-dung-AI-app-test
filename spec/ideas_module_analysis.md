@@ -129,3 +129,4 @@ From `/spec/app_spec.md`:
 2. **High**: Add persona/industry filters (spec requirement)
 3. **High**: Add Convert Idea → Brief (spec requirement)
 
+

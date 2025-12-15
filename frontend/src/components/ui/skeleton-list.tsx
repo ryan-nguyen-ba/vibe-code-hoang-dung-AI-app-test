@@ -10,7 +10,6 @@ export interface SkeletonListProps {
 
 export const SkeletonList: React.FC<SkeletonListProps> = ({
   count = 6,
-  type = 'ideas',
   className,
 }) => {
   const { isDark } = useDarkMode();
@@ -94,6 +93,7 @@ export const SkeletonList: React.FC<SkeletonListProps> = ({
 };
 
 export default SkeletonList;
+
 
 
 

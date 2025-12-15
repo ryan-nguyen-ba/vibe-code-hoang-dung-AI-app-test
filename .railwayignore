@@ -1,0 +1,13 @@
+# Railway ignore file
+frontend/
+contentgenius-suite/
+node_modules/
+*.log
+*.md
+examples/
+spec/
+*.sh
+.git/
+.env.local
+.env.development
+.env.test

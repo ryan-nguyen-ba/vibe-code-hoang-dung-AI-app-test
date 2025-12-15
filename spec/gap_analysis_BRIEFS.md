@@ -361,3 +361,4 @@ UPDATE briefs SET status = 'approved' WHERE status = 'completed';
 
 **Next Module**: Analyze Content Packs
 
+

@@ -100,3 +100,4 @@ All detailed patches are in: `spec/ideas_module_patches.md`
 2. **HIGH**: Add persona/industry filters (spec requirement)
 3. **HIGH**: Add Convert Idea → Brief (spec requirement)
 
+

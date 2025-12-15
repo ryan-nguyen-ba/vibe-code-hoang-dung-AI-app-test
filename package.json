@@ -1,4 +1,21 @@
 {
+  "name": "hoangdung-content-multi",
+  "version": "1.0.0",
+  "description": "Content Management System with AI Integration",
+  "main": "backend/src/server.js",
+  "scripts": {
+    "start": "cd backend && node src/server.js",
+    "dev": "cd backend && npm run dev",
+    "install:backend": "cd backend && npm install",
+    "install:frontend": "cd frontend && npm install",
+    "type-check": "./check-typescript.sh",
+    "type-check:frontend": "cd frontend && npm run type-check",
+    "type-check:suite": "cd contentgenius-suite && npm run type-check"
+  },
+  "engines": {
+    "node": ">=16.0.0",
+    "npm": ">=8.0.0"
+  },
   "dependencies": {
     "isomorphic-git": "^1.35.1"
   }

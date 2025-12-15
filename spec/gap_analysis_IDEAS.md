@@ -439,3 +439,4 @@ ALTER TABLE ideas ADD COLUMN linked_brief_id UUID REFERENCES briefs(id);
 
 **Next Module**: Analyze Briefs module
 
+
